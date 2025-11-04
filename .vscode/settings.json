@@ -1,0 +1,14 @@
+{
+    "files.trimFinalNewlines": true,
+    "files.insertFinalNewline": true,
+    "files.eol": "\n",
+    "explorer.excludeGitIgnore": true,
+    "editor.detectIndentation": false,
+    "editor.insertSpaces": true,
+    "editor.indentSize": 4,
+    "clangd.fallbackFlags": [
+        "-Wall",
+        "-Werror",
+        "-Wextra"
+    ],
+}
