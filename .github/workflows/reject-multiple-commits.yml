@@ -1,0 +1,26 @@
+name: Reject PRs With Multiple Commits
+
+on:
+  pull_request:
+
+jobs:
+  check-commit-count:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the PR branch
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 3
+
+      - name: Count commits in PR
+        id: count
+        run: |
+          COMMIT_COUNT=$(git rev-list --count ${{ github.event.pull_request.base.sha }}..HEAD --no-merges)
+          echo "Commit count in PR: $COMMIT_COUNT"
+          echo "count=$COMMIT_COUNT" >> $GITHUB_OUTPUT
+
+      - name: Fail if more than 1 commit
+        if: steps.count.outputs.count > 1
+        run: |
+          echo "❌ This PR contains more than one commit. Please squash your commits."
+          exit 1
