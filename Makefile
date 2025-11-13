@@ -1,5 +1,5 @@
 FLAGS = -Wall -Wextra -Werror -std=c++98
-SRCS = main.cpp
+SRCS = main.cpp IrcServer.cpp
 OBJS = $(SRCS:.cpp=.o)
 NAME = ircserv
 
@@ -21,6 +21,6 @@ re: fclean all
 
 run: FLAGS += -fsanitize=address	
 run: re
-	./$(NAME)
+	./$(NAME) 4242 supersecurepassword
 
 .PHONY: all clean fclean re run
