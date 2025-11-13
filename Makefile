@@ -20,7 +20,7 @@ fclean:
 re: fclean all
 
 run: FLAGS += -fsanitize=address	
-run: re
+run: $(NAME)
 	./$(NAME) 4242 supersecurepassword
 
 .PHONY: all clean fclean re run
