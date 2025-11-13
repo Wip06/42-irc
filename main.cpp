@@ -1,7 +1,18 @@
 #include "IrcServer.hpp"
+#include <csignal>
 #include <iostream>
 #include <sstream>
 #include <string>
+
+static IrcServer* g_server = NULL;
+
+void handle_signal(int signum) {
+    (void)signum;
+    if (g_server) {
+        std::cout << "\nStop requested. Stopping server..." << std::endl;
+        g_server->request_stop();
+    }
+}
 
 int main(int argc, char** argv) {
     // Parse arguments
@@ -20,7 +31,14 @@ int main(int argc, char** argv) {
     }
     std::string password(argv[2]);
 
+    // Register signal handlers
+    std::signal(SIGINT, handle_signal);
+    std::signal(SIGTERM, handle_signal);
+
     // Create and start the server
-    IrcServer server(port, password);
-    return server.run();
+    IrcServer server = IrcServer(port, password);
+    g_server = &server;
+    server.run();
+    server.close();
+    return 0;
 }

@@ -1,5 +1,5 @@
 FLAGS = -Wall -Wextra -Werror -std=c++98
-SRCS = main.cpp IrcServer.cpp
+SRCS = main.cpp IrcServer.cpp Network.cpp
 OBJS = $(SRCS:.cpp=.o)
 NAME = ircserv
 
