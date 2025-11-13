@@ -9,6 +9,7 @@
     "clangd.fallbackFlags": [
         "-Wall",
         "-Werror",
-        "-Wextra"
+        "-Wextra",
+        "-std=c++98"
     ],
 }
