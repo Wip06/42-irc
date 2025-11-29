@@ -12,4 +12,5 @@
         "-Wextra",
         "-std=c++98"
     ],
+    "C_Cpp.default.compilerPath": "/usr/bin/clang",
 }
