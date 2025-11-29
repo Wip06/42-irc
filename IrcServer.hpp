@@ -1,5 +1,4 @@
-#ifndef IRC_SERVER_H
-#define IRC_SERVER_H
+#pragma once
 
 #include "Network.hpp"
 
@@ -24,5 +23,3 @@ class IrcServer : public Network {
   public:
     IrcServer(unsigned short port, std::string password);
 };
-
-#endif

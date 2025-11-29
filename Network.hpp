@@ -1,5 +1,4 @@
-#ifndef NETWORK_H
-#define NETWORK_H
+#pragma once
 
 #include <map>
 #include <queue>
@@ -46,5 +45,3 @@ class Network {
     void request_stop();
     void close();
 };
-
-#endif
