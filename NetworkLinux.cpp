@@ -14,6 +14,7 @@
 
 Connection::Connection(Network& network, int socket_fd) : network(network) {
     this->socket_fd = socket_fd;
+    this->data = ClientData();
 }
 
 void Connection::handle_read_events() {

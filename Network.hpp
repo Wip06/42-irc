@@ -3,6 +3,7 @@
 #include <map>
 #include <queue>
 #include <string>
+#include "ClientData.hpp"
 
 class Network;
 
@@ -20,6 +21,8 @@ class Connection {
     void handle_write_events();
 
   public:
+    ClientData data;
+
     void send_message(std::string message);
     void disconnect();
 };

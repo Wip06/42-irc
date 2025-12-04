@@ -7,7 +7,7 @@ else
 endif
 
 FLAGS = -Wall -Wextra -Werror -std=c++98
-SRCS = main.cpp IrcServer.cpp $(OS_SRCS)
+SRCS = main.cpp IrcServer.cpp ClientData.cpp $(OS_SRCS)
 OBJS = $(SRCS:.cpp=.o)
 NAME = ircserv
 

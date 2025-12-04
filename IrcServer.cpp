@@ -83,6 +83,7 @@ void IrcServer::on_client_message(Connection& connection, std::string message) {
 }
 
 void IrcServer::on_client_command(Connection& connection, Command command) {
+    // Debug output (can be removed later)
     std::cout << "COMMAND RECEIVED: " << command.name << std::endl;
     std::cout << "PREFIX: " << command.prefix << std::endl;
     std::cout << "ARGUMENTS: ";
@@ -90,6 +91,24 @@ void IrcServer::on_client_command(Connection& connection, Command command) {
         std::cout << "[" << command.arguments[i] << "] ";
     }
     std::cout << std::endl;
-    (void)connection;
-    (void)command;
+
+    // Handle PASS command
+    if (command.name == "PASS") {
+        if (connection.data.is_registered) {
+            connection.send_message("462 ERR_ALREADYREGISTERED :You may not reregister");
+            return;
+        }
+        if (command.arguments.size() < 1) {
+            connection.send_message("461 ERR_NEEDMOREPARAMS PASS :Not enough parameters");
+            return;
+        }
+        connection.data.password = command.arguments[0];
+        return;
+    }
+
+    // Check password validity for next commands
+    if (connection.data.password != this->password) {
+        connection.send_message("464 ERR_PASSWDMISMATCH :Password incorrect");
+        return;
+    }
 }
