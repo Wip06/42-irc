@@ -5,8 +5,13 @@
 class ClientData {
     public:
         std::string password;
-        bool is_registered;
         std::string nickname;
+        std::string username;
+        std::string realname;
+
+        bool is_registered() const {
+            return !nickname.empty() && !username.empty() && !realname.empty();
+        }
     
     ClientData();
 };

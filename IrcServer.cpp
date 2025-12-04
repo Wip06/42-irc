@@ -94,7 +94,7 @@ void IrcServer::on_client_command(Connection& connection, Command command) {
 
     // Handle PASS command
     if (command.name == "PASS") {
-        if (connection.data.is_registered) {
+        if (connection.data.is_registered()) {
             connection.send_message("462 ERR_ALREADYREGISTERED :You may not reregister");
             return;
         }
@@ -131,6 +131,27 @@ void IrcServer::on_client_command(Connection& connection, Command command) {
 
         // Store the nickname
         connection.data.nickname = command.arguments[0];
+        return;
+    }
+
+    // Handle USER command
+    if (command.name == "USER") {
+        if (connection.data.is_registered()) {
+            connection.send_message("462 ERR_ALREADYREGISTERED :You may not reregister");
+            return;
+        }
+        if (command.arguments.size() < 4) {
+            connection.send_message("461 ERR_NEEDMOREPARAMS USER :Not enough parameters");
+            return;
+        }
+        connection.data.username = command.arguments[0];
+        connection.data.realname = command.arguments[3];
+        return;
+    }
+
+    // Don't allow other commands until registration is complete
+    if (!connection.data.is_registered()) {
+        connection.send_message("451 ERR_NOTREGISTERED :You have not registered");
         return;
     }
 }
