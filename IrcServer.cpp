@@ -111,4 +111,26 @@ void IrcServer::on_client_command(Connection& connection, Command command) {
         connection.send_message("464 ERR_PASSWDMISMATCH :Password incorrect");
         return;
     }
+
+    // Handle NICK command
+    if (command.name == "NICK") {
+        if (command.arguments.size() < 1) {
+            connection.send_message("461 ERR_NEEDMOREPARAMS NICK :Not enough parameters");
+            return;
+        }
+        std::string nickname = command.arguments[0];
+
+        // Check for nickname uniqueness
+        for (ConnectionIterator it = this->begin(); it != this->end(); ++it) {
+            Connection& other_connection = *it;
+            if (&other_connection != &connection && other_connection.data.nickname == nickname) {
+                connection.send_message("433 ERR_NICKNAMEINUSE " + nickname + " :Nickname is already in use");
+                return;
+            }
+        }
+
+        // Store the nickname
+        connection.data.nickname = command.arguments[0];
+        return;
+    }
 }

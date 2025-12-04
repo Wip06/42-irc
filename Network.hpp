@@ -27,6 +27,22 @@ class Connection {
     void disconnect();
 };
 
+class ConnectionIterator {
+    friend class Network;
+    
+    std::map<int, Connection>::iterator it;
+
+    ConnectionIterator(std::map<int, Connection>::iterator it);
+
+    public:
+    Connection& operator*() const;
+    Connection* operator->() const;
+    ConnectionIterator& operator++();
+    ConnectionIterator operator++(int);
+    bool operator==(const ConnectionIterator& other) const;
+    bool operator!=(const ConnectionIterator& other) const;
+};
+
 class Network {
     friend class Connection;
 
@@ -42,9 +58,13 @@ class Network {
     virtual void on_client_message(Connection& connection,
                                    std::string message) = 0;
 
+
   public:
     Network(unsigned short port);
     void run();
     void request_stop();
     void close();
+    
+    ConnectionIterator begin();
+    ConnectionIterator end();
 };
