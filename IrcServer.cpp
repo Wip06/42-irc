@@ -12,6 +12,22 @@ static void remove_leading_spaces(std::string& str) {
     }
 }
 
+static std::string parse_channel_name(const std::string& arg) {
+    if (arg.empty()) {
+        throw std::invalid_argument("empty channel name");
+    }
+    if (arg.length() > 200) {
+        throw std::invalid_argument("channel name too long");
+    }
+    if (arg[0] != '#' && arg[0] != '&') {
+        throw std::invalid_argument("invalid channel prefix");
+    }
+    if (arg.find(' ') != std::string::npos || arg.find('\a') != std::string::npos) {
+        throw std::invalid_argument("invalid character in channel name");
+    }
+    return arg;
+}
+
 Command::Command(std::string message) {
     // Parse prefix if present
     this->prefix = "";
@@ -186,5 +202,53 @@ void IrcServer::on_client_command(Connection& connection, Command command) {
         connection.send_message(
             "381 RPL_YOUREOPER :You are now an IRC operator");
         return;
+    }
+
+    // Handle JOIN command
+    if (command.name == "JOIN"){
+        if (command.arguments.size() < 1) {
+            connection.send_message(
+                "461 ERR_NEEDMOREPARAMS JOIN :Not enough parameters");
+            return;
+        }
+
+        // Parse channel names
+        std::string channels_arg = command.arguments[0];
+        std::vector<std::string> channels = std::vector<std::string>();
+        while (!channels_arg.empty()) {
+            size_t position = channels_arg.find(',');
+            if (position != std::string::npos) {
+                channels.push_back(channels_arg.substr(0, position));
+                channels_arg.erase(0, position + 1);
+            } else {
+                channels.push_back(parse_channel_name(channels_arg));
+                channels_arg.clear();
+            }
+        }
+
+        // Parse keys if provided
+        std::vector<std::string> keys = std::vector<std::string>();
+        if (command.arguments.size() >= 2) {
+            std::string keys_arg = command.arguments[1];
+            while (!keys_arg.empty()) {
+                size_t position = keys_arg.find(',');
+                if (position != std::string::npos) {
+                    keys.push_back(keys_arg.substr(0, position));
+                    keys_arg.erase(0, position + 1);
+                } else {
+                    keys.push_back(keys_arg);
+                    keys_arg.clear();
+                }
+            }
+        }
+
+        // Process each channel join
+        for (size_t i = 0; i < channels.size(); ++i) {
+            std::string channel_name = channels[i];
+            std::string key = (i < keys.size()) ? keys[i] : "";
+            (void)key; // TODO: handle channel keys
+            connection.data.join_channel(channel_name);
+            // TODO: Handle the topic
+        }
     }
 }

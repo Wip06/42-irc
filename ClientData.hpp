@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 class ClientData {
   public:
@@ -11,9 +12,11 @@ class ClientData {
 
     bool is_operator;
 
-    bool is_registered() const {
-        return !nickname.empty() && !username.empty() && !realname.empty();
-    }
+    std::vector<std::string> channels;
+
+    bool is_registered() const;
+    void join_channel(const std::string& channel);
+    void leave_channel(const std::string& channel);
 
     ClientData();
 };
