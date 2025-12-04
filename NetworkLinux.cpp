@@ -76,7 +76,11 @@ void Connection::send_message(std::string message) {
 void Connection::disconnect() {
     if (this->socket_fd <= 0)
         return;
+
+    // Deregister from epoll: remove read and write events
     epoll_ctl(this->network.epoll_fd, EPOLL_CTL_DEL, this->socket_fd, NULL);
+    
+    // Close the socket
     close(this->socket_fd);
     this->socket_fd = 0;
 }
@@ -222,9 +226,7 @@ void Network::run() {
                 std::cout << "client disconnected: " << it->first << std::endl;
             }
         }
-        for (std::vector<int>::iterator it = to_remove.begin();
-             it != to_remove.end(); ++it) {
-
+        for (std::vector<int>::iterator it = to_remove.begin(); it != to_remove.end(); ++it) {
             this->connections.erase(*it);
         }
     }

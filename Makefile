@@ -1,5 +1,13 @@
+# Detect OS
+UNAME_S := $(shell uname -s)
+ifeq ($(UNAME_S), Darwin)
+    OS_SRCS = NetworkApple.cpp
+else
+    OS_SRCS = NetworkLinux.cpp
+endif
+
 FLAGS = -Wall -Wextra -Werror -std=c++98
-SRCS = main.cpp IrcServer.cpp Network.cpp
+SRCS = main.cpp IrcServer.cpp $(OS_SRCS)
 OBJS = $(SRCS:.cpp=.o)
 NAME = ircserv
 
