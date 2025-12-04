@@ -9,6 +9,8 @@ class ClientData {
         std::string username;
         std::string realname;
 
+        bool is_operator;
+
         bool is_registered() const {
             return !nickname.empty() && !username.empty() && !realname.empty();
         }

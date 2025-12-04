@@ -154,4 +154,25 @@ void IrcServer::on_client_command(Connection& connection, Command command) {
         connection.send_message("451 ERR_NOTREGISTERED :You have not registered");
         return;
     }
+
+    // Handle OPER command
+    if (command.name == "OPER") {
+        if (command.arguments.size() < 2) {
+            connection.send_message("461 ERR_NEEDMOREPARAMS OPER :Not enough parameters");
+            return;
+        }
+        std::string username = command.arguments[0];
+        std::string password = command.arguments[1];
+
+        // Validate operator credentials (we don't have config so it is hardcoded here)
+        if (username != "admin" || password != "adminpass") {
+            connection.send_message("464 ERR_PASSWDMISMATCH :Operator password incorrect");
+            return;
+        }
+
+        // Grant operator status
+        connection.data.is_operator = true;
+        connection.send_message("381 RPL_YOUREOPER :You are now an IRC operator");
+        return;
+    }
 }
