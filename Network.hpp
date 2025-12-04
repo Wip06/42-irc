@@ -1,9 +1,9 @@
 #pragma once
 
+#include "ClientData.hpp"
 #include <map>
 #include <queue>
 #include <string>
-#include "ClientData.hpp"
 
 class Network;
 
@@ -29,12 +29,12 @@ class Connection {
 
 class ConnectionIterator {
     friend class Network;
-    
+
     std::map<int, Connection>::iterator it;
 
     ConnectionIterator(std::map<int, Connection>::iterator it);
 
-    public:
+  public:
     Connection& operator*() const;
     Connection* operator->() const;
     ConnectionIterator& operator++();
@@ -58,13 +58,12 @@ class Network {
     virtual void on_client_message(Connection& connection,
                                    std::string message) = 0;
 
-
   public:
     Network(unsigned short port);
     void run();
     void request_stop();
     void close();
-    
+
     ConnectionIterator begin();
     ConnectionIterator end();
 };

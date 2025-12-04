@@ -120,7 +120,8 @@ void Network::handle_listener_events() {
         // Register the client socket to the kqueue: read and write filters
         struct kevent evs[2];
         EV_SET(&evs[0], client_fd, EVFILT_READ, EV_ADD | EV_ENABLE, 0, 0, NULL);
-        EV_SET(&evs[1], client_fd, EVFILT_WRITE, EV_ADD | EV_ENABLE, 0, 0, NULL);
+        EV_SET(&evs[1], client_fd, EVFILT_WRITE, EV_ADD | EV_ENABLE, 0, 0,
+               NULL);
         if (kevent(this->epoll_fd, evs, 2, NULL, 0, NULL) < 0)
             throw std::runtime_error(std::string("kevent add failed: ") +
                                      strerror(errno));
@@ -200,7 +201,8 @@ void Network::run() {
     struct kevent events[64];
     while (!this->stop_requested) {
         int event_count =
-            kevent(this->epoll_fd, NULL, 0, events, (int)(sizeof(events) / sizeof(events[0])), NULL);
+            kevent(this->epoll_fd, NULL, 0, events,
+                   (int)(sizeof(events) / sizeof(events[0])), NULL);
         if (event_count < 0) {
             if (errno == EINTR)
                 continue;
@@ -244,7 +246,8 @@ void Network::run() {
                 std::cout << "client disconnected: " << it->first << std::endl;
             }
         }
-        for (std::vector<int>::iterator it = to_remove.begin(); it != to_remove.end(); ++it) {
+        for (std::vector<int>::iterator it = to_remove.begin();
+             it != to_remove.end(); ++it) {
             this->connections.erase(*it);
         }
     }

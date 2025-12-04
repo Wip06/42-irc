@@ -1,14 +1,11 @@
 #include "Network.hpp"
 
-ConnectionIterator::ConnectionIterator(std::map<int, Connection>::iterator it) : it(it) {}
+ConnectionIterator::ConnectionIterator(std::map<int, Connection>::iterator it)
+    : it(it) {}
 
-Connection& ConnectionIterator::operator*() const {
-    return it->second;
-}
+Connection& ConnectionIterator::operator*() const { return it->second; }
 
-Connection* ConnectionIterator::operator->() const {
-    return &(it->second);
-}
+Connection* ConnectionIterator::operator->() const { return &(it->second); }
 
 ConnectionIterator& ConnectionIterator::operator++() {
     ++it;

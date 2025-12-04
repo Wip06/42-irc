@@ -3,12 +3,12 @@
 #include "Network.hpp"
 
 class Command {
-    public:
-        std::string prefix;
-        std::string name;
-        std::vector<std::string> arguments;
+  public:
+    std::string prefix;
+    std::string name;
+    std::vector<std::string> arguments;
 
-        Command(std::string message);
+    Command(std::string message);
 };
 
 class IrcServer : public Network {

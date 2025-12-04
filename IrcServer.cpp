@@ -95,11 +95,13 @@ void IrcServer::on_client_command(Connection& connection, Command command) {
     // Handle PASS command
     if (command.name == "PASS") {
         if (connection.data.is_registered()) {
-            connection.send_message("462 ERR_ALREADYREGISTERED :You may not reregister");
+            connection.send_message(
+                "462 ERR_ALREADYREGISTERED :You may not reregister");
             return;
         }
         if (command.arguments.size() < 1) {
-            connection.send_message("461 ERR_NEEDMOREPARAMS PASS :Not enough parameters");
+            connection.send_message(
+                "461 ERR_NEEDMOREPARAMS PASS :Not enough parameters");
             return;
         }
         connection.data.password = command.arguments[0];
@@ -115,7 +117,8 @@ void IrcServer::on_client_command(Connection& connection, Command command) {
     // Handle NICK command
     if (command.name == "NICK") {
         if (command.arguments.size() < 1) {
-            connection.send_message("461 ERR_NEEDMOREPARAMS NICK :Not enough parameters");
+            connection.send_message(
+                "461 ERR_NEEDMOREPARAMS NICK :Not enough parameters");
             return;
         }
         std::string nickname = command.arguments[0];
@@ -123,8 +126,10 @@ void IrcServer::on_client_command(Connection& connection, Command command) {
         // Check for nickname uniqueness
         for (ConnectionIterator it = this->begin(); it != this->end(); ++it) {
             Connection& other_connection = *it;
-            if (&other_connection != &connection && other_connection.data.nickname == nickname) {
-                connection.send_message("433 ERR_NICKNAMEINUSE " + nickname + " :Nickname is already in use");
+            if (&other_connection != &connection &&
+                other_connection.data.nickname == nickname) {
+                connection.send_message("433 ERR_NICKNAMEINUSE " + nickname +
+                                        " :Nickname is already in use");
                 return;
             }
         }
@@ -137,11 +142,13 @@ void IrcServer::on_client_command(Connection& connection, Command command) {
     // Handle USER command
     if (command.name == "USER") {
         if (connection.data.is_registered()) {
-            connection.send_message("462 ERR_ALREADYREGISTERED :You may not reregister");
+            connection.send_message(
+                "462 ERR_ALREADYREGISTERED :You may not reregister");
             return;
         }
         if (command.arguments.size() < 4) {
-            connection.send_message("461 ERR_NEEDMOREPARAMS USER :Not enough parameters");
+            connection.send_message(
+                "461 ERR_NEEDMOREPARAMS USER :Not enough parameters");
             return;
         }
         connection.data.username = command.arguments[0];
@@ -151,28 +158,33 @@ void IrcServer::on_client_command(Connection& connection, Command command) {
 
     // Don't allow other commands until registration is complete
     if (!connection.data.is_registered()) {
-        connection.send_message("451 ERR_NOTREGISTERED :You have not registered");
+        connection.send_message(
+            "451 ERR_NOTREGISTERED :You have not registered");
         return;
     }
 
     // Handle OPER command
     if (command.name == "OPER") {
         if (command.arguments.size() < 2) {
-            connection.send_message("461 ERR_NEEDMOREPARAMS OPER :Not enough parameters");
+            connection.send_message(
+                "461 ERR_NEEDMOREPARAMS OPER :Not enough parameters");
             return;
         }
         std::string username = command.arguments[0];
         std::string password = command.arguments[1];
 
-        // Validate operator credentials (we don't have config so it is hardcoded here)
+        // Validate operator credentials (we don't have config so it is
+        // hardcoded here)
         if (username != "admin" || password != "adminpass") {
-            connection.send_message("464 ERR_PASSWDMISMATCH :Operator password incorrect");
+            connection.send_message(
+                "464 ERR_PASSWDMISMATCH :Operator password incorrect");
             return;
         }
 
         // Grant operator status
         connection.data.is_operator = true;
-        connection.send_message("381 RPL_YOUREOPER :You are now an IRC operator");
+        connection.send_message(
+            "381 RPL_YOUREOPER :You are now an IRC operator");
         return;
     }
 }
