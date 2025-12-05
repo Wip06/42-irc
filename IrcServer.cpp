@@ -2,6 +2,7 @@
 #include "Network.hpp"
 #include <arpa/inet.h>
 #include <iostream>
+#include <sstream>
 
 static void remove_leading_spaces(std::string& str) {
     size_t pos = str.find_first_not_of(' ');
@@ -29,10 +30,17 @@ static std::string parse_channel_name(const std::string& arg) {
     return arg;
 }
 
+template <typename T> std::string to_string(const T& value) {
+    std::ostringstream oss;
+    oss << value;
+    return oss.str();
+}
+
 static void send_numeric_reply(Connection& connection, const int code,
                                const std::string& message) {
-    connection.send_message(std::to_string(code) + " " +
-                            connection.data.nickname + " " + message);
+
+    connection.send_message(to_string(code) + " " + connection.data.nickname +
+                            " " + message);
 }
 
 Command::Command(std::string message) {
@@ -108,7 +116,7 @@ void IrcServer::on_client_message(Connection& connection, std::string message) {
 void IrcServer::on_client_command(Connection& connection, Command command) {
     // Handle CAP command
     if (command.name == "CAP") {
-        if (command.arguments.size() < 1 && command.arguments[0] == "LS")
+        if (command.arguments.size() >= 1 && command.arguments[0] == "LS")
             connection.send_message("CAP * LS :");
         return;
     }

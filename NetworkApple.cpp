@@ -1,17 +1,5 @@
 #include "Network.hpp"
-#include <arpa/inet.h>
-#include <cerrno>
-#include <cstring>
-#include <fcntl.h>
-#include <iostream>
-#include <netinet/in.h>
-#include <stdexcept>
-#include <string>
 #include <sys/event.h>
-#include <sys/socket.h>
-#include <sys/time.h>
-#include <unistd.h>
-#include <vector>
 
 void Connection::disconnect() {
     if (this->socket_fd <= 0)

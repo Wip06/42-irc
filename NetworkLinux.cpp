@@ -1,16 +1,5 @@
 #include "Network.hpp"
-#include <arpa/inet.h>
-#include <cerrno>
-#include <cstring>
-#include <fcntl.h>
-#include <iostream>
-#include <netinet/in.h>
-#include <stdexcept>
-#include <string>
 #include <sys/epoll.h>
-#include <sys/socket.h>
-#include <unistd.h>
-#include <vector>
 
 void Connection::disconnect() {
     if (this->socket_fd <= 0)
@@ -25,13 +14,7 @@ void Connection::disconnect() {
 }
 
 void Connection::register_write_event() {
-    struct epoll_event event;
-    event.events = EPOLLOUT | EPOLLONESHOT;
-    event.data.fd = this->socket_fd;
-    if (epoll_ctl(this->network.epoll_fd, EPOLL_CTL_MOD, this->socket_fd,
-                  &event) < 0)
-        throw std::runtime_error(std::string("epoll_ctl add failed: ") +
-                                 strerror(errno));
+    // We do nothing here because we use EPOLLET
 }
 
 void Network::handle_listener_events() {
@@ -61,7 +44,7 @@ void Network::handle_listener_events() {
 
         // Register the client socket to the epoll
         struct epoll_event event;
-        event.events = EPOLLIN | EPOLLRDHUP;
+        event.events = EPOLLIN | EPOLLOUT | EPOLLRDHUP | EPOLLET;
         event.data.fd = client_fd;
         if (epoll_ctl(epoll_fd, EPOLL_CTL_ADD, client_fd, &event) < 0)
             throw std::runtime_error("epoll_ctl add failed");
@@ -132,6 +115,7 @@ void Network::run() {
     this->stop_requested = false;
     struct epoll_event events[64];
     while (!this->stop_requested) {
+        std::cout << "Waiting for events..." << std::endl;
         int event_count = epoll_wait(this->epoll_fd, events, 64, -1);
         if (event_count < 0) {
             if (errno == EINTR)

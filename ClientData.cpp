@@ -1,4 +1,5 @@
 #include "ClientData.hpp"
+#include <vector>
 
 ClientData::ClientData()
     : password(""), nickname(""), username(""), realname(""),
@@ -9,11 +10,18 @@ bool ClientData::is_registered() const {
 }
 
 void ClientData::join_channel(const std::string& channel) {
-    if (std::find(channels.begin(), channels.end(), channel) == channels.end())
-        channels.push_back(channel);
+    for (std::vector<std::string>::iterator it = this->channels.begin();
+         it != channels.end(); ++it) {
+        if (*it == channel)
+            return;
+    }
+    channels.push_back(channel);
 }
 
 void ClientData::leave_channel(const std::string& channel) {
-    channels.erase(std::remove(channels.begin(), channels.end(), channel),
-                   channels.end());
+    for (std::vector<std::string>::iterator it = this->channels.begin();
+         it != channels.end(); ++it) {
+        if (*it == channel)
+            channels.erase(it);
+    }
 }
