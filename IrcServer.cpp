@@ -22,10 +22,17 @@ static std::string parse_channel_name(const std::string& arg) {
     if (arg[0] != '#' && arg[0] != '&') {
         throw std::invalid_argument("invalid channel prefix");
     }
-    if (arg.find(' ') != std::string::npos || arg.find('\a') != std::string::npos) {
+    if (arg.find(' ') != std::string::npos ||
+        arg.find('\a') != std::string::npos) {
         throw std::invalid_argument("invalid character in channel name");
     }
     return arg;
+}
+
+static void send_numeric_reply(Connection& connection, const int code,
+                               const std::string& message) {
+    connection.send_message(std::to_string(code) + " " +
+                            connection.data.nickname + " " + message);
 }
 
 Command::Command(std::string message) {
@@ -108,16 +115,19 @@ void IrcServer::on_client_command(Connection& connection, Command command) {
     }
     std::cout << std::endl;
 
+    // Handle CAP command
+    if (command.name == "CAP") {
+        return;
+    }
+
     // Handle PASS command
     if (command.name == "PASS") {
         if (connection.data.is_registered()) {
-            connection.send_message(
-                "462 ERR_ALREADYREGISTERED :You may not reregister");
+            send_numeric_reply(connection, 462, "You may not register");
             return;
         }
         if (command.arguments.size() < 1) {
-            connection.send_message(
-                "461 ERR_NEEDMOREPARAMS PASS :Not enough parameters");
+            send_numeric_reply(connection, 461, "Not enough parameters");
             return;
         }
         connection.data.password = command.arguments[0];
@@ -126,15 +136,14 @@ void IrcServer::on_client_command(Connection& connection, Command command) {
 
     // Check password validity for next commands
     if (connection.data.password != this->password) {
-        connection.send_message("464 ERR_PASSWDMISMATCH :Password incorrect");
+        send_numeric_reply(connection, 464, "Password incorrect");
         return;
     }
 
     // Handle NICK command
     if (command.name == "NICK") {
         if (command.arguments.size() < 1) {
-            connection.send_message(
-                "461 ERR_NEEDMOREPARAMS NICK :Not enough parameters");
+            send_numeric_reply(connection, 461, "Not enough parameters");
             return;
         }
         std::string nickname = command.arguments[0];
@@ -144,8 +153,8 @@ void IrcServer::on_client_command(Connection& connection, Command command) {
             Connection& other_connection = *it;
             if (&other_connection != &connection &&
                 other_connection.data.nickname == nickname) {
-                connection.send_message("433 ERR_NICKNAMEINUSE " + nickname +
-                                        " :Nickname is already in use");
+                send_numeric_reply(connection, 433,
+                                   nickname + " :Nickname is already in use");
                 return;
             }
         }
@@ -158,13 +167,11 @@ void IrcServer::on_client_command(Connection& connection, Command command) {
     // Handle USER command
     if (command.name == "USER") {
         if (connection.data.is_registered()) {
-            connection.send_message(
-                "462 ERR_ALREADYREGISTERED :You may not reregister");
+            send_numeric_reply(connection, 462, "You may not register");
             return;
         }
         if (command.arguments.size() < 4) {
-            connection.send_message(
-                "461 ERR_NEEDMOREPARAMS USER :Not enough parameters");
+            send_numeric_reply(connection, 461, "Not enough parameters");
             return;
         }
         connection.data.username = command.arguments[0];
@@ -174,16 +181,14 @@ void IrcServer::on_client_command(Connection& connection, Command command) {
 
     // Don't allow other commands until registration is complete
     if (!connection.data.is_registered()) {
-        connection.send_message(
-            "451 ERR_NOTREGISTERED :You have not registered");
+        send_numeric_reply(connection, 451, "You have not registered");
         return;
     }
 
     // Handle OPER command
     if (command.name == "OPER") {
         if (command.arguments.size() < 2) {
-            connection.send_message(
-                "461 ERR_NEEDMOREPARAMS OPER :Not enough parameters");
+            send_numeric_reply(connection, 461, "Not enough parameters");
             return;
         }
         std::string username = command.arguments[0];
@@ -192,23 +197,20 @@ void IrcServer::on_client_command(Connection& connection, Command command) {
         // Validate operator credentials (we don't have config so it is
         // hardcoded here)
         if (username != "admin" || password != "adminpass") {
-            connection.send_message(
-                "464 ERR_PASSWDMISMATCH :Operator password incorrect");
+            send_numeric_reply(connection, 464, "Password incorrect");
             return;
         }
 
         // Grant operator status
         connection.data.is_operator = true;
-        connection.send_message(
-            "381 RPL_YOUREOPER :You are now an IRC operator");
+        send_numeric_reply(connection, 381, "You are now an IRC operator");
         return;
     }
 
     // Handle JOIN command
-    if (command.name == "JOIN"){
+    if (command.name == "JOIN") {
         if (command.arguments.size() < 1) {
-            connection.send_message(
-                "461 ERR_NEEDMOREPARAMS JOIN :Not enough parameters");
+            send_numeric_reply(connection, 461, "Not enough parameters");
             return;
         }
 
@@ -248,6 +250,8 @@ void IrcServer::on_client_command(Connection& connection, Command command) {
             std::string key = (i < keys.size()) ? keys[i] : "";
             (void)key; // TODO: handle channel keys
             connection.data.join_channel(channel_name);
+            send_numeric_reply(connection, 332,
+                               channel_name + " :No topic is set");
             // TODO: Handle the topic
         }
     }

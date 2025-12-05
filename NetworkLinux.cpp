@@ -69,6 +69,8 @@ void Connection::handle_write_events() {
 }
 
 void Connection::send_message(std::string message) {
+    message = ":10.18.195.26 " + message; // TODO: Find automaticly server address
+    std::cout << "SENDING MESSAGE: " << message << std::endl;
     message.push_back('\n');
     this->message_queue.push(message);
     this->handle_write_events();
