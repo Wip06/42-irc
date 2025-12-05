@@ -12,70 +12,6 @@
 #include <unistd.h>
 #include <vector>
 
-Connection::Connection(Network& network, int socket_fd) : network(network) {
-    this->socket_fd = socket_fd;
-    this->data = ClientData();
-}
-
-void Connection::handle_read_events() {
-    char buffer[4096];
-    while (true) {
-        // Read from the tcp connection
-        ssize_t size = read(this->socket_fd, buffer, sizeof(buffer));
-        if (size < 0) {
-            if (errno == EAGAIN || errno == EWOULDBLOCK)
-                break;
-            else if (errno == EINTR)
-                continue;
-            else
-                throw std::runtime_error(std::string("read failed: ") +
-                                         strerror(errno));
-        } else if (size == 0) {
-            this->disconnect();
-            return;
-        }
-        this->read_buffer.append(buffer, size);
-
-        // Process commands
-        size_t position;
-        while ((position = this->read_buffer.find('\n')) != std::string::npos) {
-            std::string line = this->read_buffer.substr(0, position);
-            if (!line.empty() && line[line.size() - 1] == '\r')
-                line.erase(line.size() - 1);
-            this->read_buffer.erase(0, position + 1);
-            network.on_client_message(*this, line);
-        }
-    }
-}
-
-void Connection::handle_write_events() {
-    while (!message_queue.empty()) {
-        std::string& message = message_queue.front();
-        ssize_t sent = send(socket_fd, message.c_str(), message.size(), 0);
-        if (sent < 0) {
-            if (errno == EAGAIN || errno == EWOULDBLOCK) {
-                return;
-            } else if (errno == EINTR)
-                continue;
-            else
-                throw std::runtime_error(std::string("send failed: ") +
-                                         strerror(errno));
-        }
-        if ((size_t)sent < message.size())
-            message.erase(0, sent);
-        else
-            message_queue.pop();
-    }
-}
-
-void Connection::send_message(std::string message) {
-    message = ":10.18.195.26 " + message; // TODO: Find automaticly server address
-    std::cout << "SENDING MESSAGE: " << message << std::endl;
-    message.push_back('\n');
-    this->message_queue.push(message);
-    this->handle_write_events();
-}
-
 void Connection::disconnect() {
     if (this->socket_fd <= 0)
         return;
@@ -86,6 +22,16 @@ void Connection::disconnect() {
     // Close the socket
     close(this->socket_fd);
     this->socket_fd = 0;
+}
+
+void Connection::register_write_event() {
+    struct epoll_event event;
+    event.events = EPOLLOUT | EPOLLONESHOT;
+    event.data.fd = this->socket_fd;
+    if (epoll_ctl(this->network.epoll_fd, EPOLL_CTL_MOD, this->socket_fd,
+                  &event) < 0)
+        throw std::runtime_error(std::string("epoll_ctl add failed: ") +
+                                 strerror(errno));
 }
 
 void Network::handle_listener_events() {
@@ -115,7 +61,7 @@ void Network::handle_listener_events() {
 
         // Register the client socket to the epoll
         struct epoll_event event;
-        event.events = EPOLLIN | EPOLLOUT | EPOLLRDHUP;
+        event.events = EPOLLIN | EPOLLRDHUP;
         event.data.fd = client_fd;
         if (epoll_ctl(epoll_fd, EPOLL_CTL_ADD, client_fd, &event) < 0)
             throw std::runtime_error("epoll_ctl add failed");
@@ -126,7 +72,7 @@ void Network::handle_listener_events() {
         std::map<int, Connection>::iterator it =
             this->connections.find(client_fd);
         if (it != this->connections.end()) {
-
+            it->second.register_write_event();
             std::cout << "client connected: " << client_fd << std::endl;
             this->on_client_connected(it->second);
         }
@@ -235,5 +181,3 @@ void Network::run() {
         }
     }
 }
-
-void Network::request_stop() { this->stop_requested = true; }

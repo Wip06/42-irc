@@ -17,6 +17,8 @@ class Connection {
 
     Connection(Network& network, int socket_fd);
 
+    void register_write_event();
+
     void handle_read_events();
     void handle_write_events();
 
