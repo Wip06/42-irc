@@ -106,15 +106,6 @@ void IrcServer::on_client_message(Connection& connection, std::string message) {
 }
 
 void IrcServer::on_client_command(Connection& connection, Command command) {
-    // Debug output (can be removed later)
-    std::cout << "COMMAND RECEIVED: " << command.name << std::endl;
-    std::cout << "PREFIX: " << command.prefix << std::endl;
-    std::cout << "ARGUMENTS: ";
-    for (size_t i = 0; i < command.arguments.size(); ++i) {
-        std::cout << "[" << command.arguments[i] << "] ";
-    }
-    std::cout << std::endl;
-
     // Handle CAP command
     if (command.name == "CAP") {
         return;
