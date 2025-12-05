@@ -108,6 +108,8 @@ void IrcServer::on_client_message(Connection& connection, std::string message) {
 void IrcServer::on_client_command(Connection& connection, Command command) {
     // Handle CAP command
     if (command.name == "CAP") {
+        if (command.arguments.size() < 1 && command.arguments[0] == "LS")
+            connection.send_message("CAP * LS :");
         return;
     }
 
