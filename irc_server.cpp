@@ -1,40 +1,8 @@
-#include "IrcServer.hpp"
-#include "Network.hpp"
+#include "irc_server.hpp"
+#include "network.hpp"
+#include "parsing.hpp"
 #include <arpa/inet.h>
 #include <iostream>
-#include <sstream>
-
-static void remove_leading_spaces(std::string& str) {
-    size_t pos = str.find_first_not_of(' ');
-    if (pos != std::string::npos) {
-        str.erase(0, pos);
-    } else {
-        str.clear();
-    }
-}
-
-static std::string parse_channel_name(const std::string& arg) {
-    if (arg.empty()) {
-        throw std::invalid_argument("empty channel name");
-    }
-    if (arg.length() > 200) {
-        throw std::invalid_argument("channel name too long");
-    }
-    if (arg[0] != '#' && arg[0] != '&') {
-        throw std::invalid_argument("invalid channel prefix");
-    }
-    if (arg.find(' ') != std::string::npos ||
-        arg.find('\a') != std::string::npos) {
-        throw std::invalid_argument("invalid character in channel name");
-    }
-    return arg;
-}
-
-template <typename T> std::string to_string(const T& value) {
-    std::ostringstream oss;
-    oss << value;
-    return oss.str();
-}
 
 static void send_numeric_reply(Connection& connection, const int code,
                                const std::string& message) {
@@ -104,7 +72,7 @@ void IrcServer::on_client_disconnected(Connection& connection) {
 }
 
 void IrcServer::on_client_message(Connection& connection, std::string message) {
-    std::cout << "NEW MESSAGE: " << message << std::endl;
+    std::cout << "Received: " << message << std::endl;
     try {
         Command command = Command(message);
         this->on_client_command(connection, command);
@@ -252,7 +220,7 @@ void IrcServer::on_client_command(Connection& connection, Command command) {
             (void)key; // TODO: handle channel keys
             connection.data.join_channel(channel_name);
             send_numeric_reply(connection, 332,
-                               channel_name + " :No topic is set");
+                               channel_name + " :Very good topic");
             // TODO: Handle the topic
         }
     }

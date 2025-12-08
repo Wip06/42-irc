@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Network.hpp"
+#include "network.hpp"
 
 class Command {
   public:

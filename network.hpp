@@ -1,20 +1,17 @@
 #pragma once
 
-#include "ClientData.hpp"
+#include "client_data.hpp"
 #include <arpa/inet.h>
 #include <cerrno>
 #include <cstring>
 #include <fcntl.h>
-#include <iostream>
 #include <map>
 #include <netinet/in.h>
 #include <queue>
-#include <stdexcept>
 #include <string>
 #include <sys/socket.h>
 #include <sys/time.h>
 #include <unistd.h>
-#include <vector>
 
 class Network;
 

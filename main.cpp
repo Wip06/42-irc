@@ -1,4 +1,4 @@
-#include "IrcServer.hpp"
+#include "irc_server.hpp"
 #include <csignal>
 #include <iostream>
 #include <sstream>
