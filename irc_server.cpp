@@ -1,12 +1,10 @@
 #include "irc_server.hpp"
 #include "network.hpp"
 #include "parsing.hpp"
-#include <arpa/inet.h>
 #include <iostream>
 
 static void send_numeric_reply(Connection& connection, const int code,
                                const std::string& message) {
-
     connection.send_message(to_string(code) + " " + connection.data.nickname +
                             " " + message);
 }

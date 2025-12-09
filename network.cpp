@@ -1,7 +1,5 @@
 #include "network.hpp"
-#include <arpa/inet.h>
 #include <iostream>
-#include <unistd.h>
 
 Connection::Connection(Network& network, int socket_fd) : network(network) {
     this->socket_fd = socket_fd;
