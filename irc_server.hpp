@@ -1,25 +1,35 @@
 #pragma once
 
 #include "network.hpp"
+#include "parsing.hpp"
+#include <map>
 
-class Command {
+class ClientData {
   public:
-    std::string prefix;
-    std::string name;
-    std::vector<std::string> arguments;
+    std::string password;
+    std::string nickname;
+    std::string username;
+    std::string realname;
 
-    Command(std::string message);
+    bool is_operator;
+
+    std::vector<std::string> channels;
+
+    bool is_registered() const;
+    void join_channel(const std::string& channel);
+    void leave_channel(const std::string& channel);
+
+    ClientData();
 };
 
 class IrcServer : public Network {
     std::string password;
+    std::map<FileDescriptor, ClientData> clients;
 
     void on_client_connected(Connection& connection);
     void on_client_disconnected(Connection& connection);
-    void on_client_message(Connection& connection, std::string message);
-
-    void on_client_command(Connection& connection, Command command);
+    void on_client_message(Connection& connection, std::string& message);
 
   public:
-    IrcServer(unsigned short port, std::string password);
+    IrcServer(std::string password);
 };

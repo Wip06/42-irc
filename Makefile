@@ -1,4 +1,4 @@
-SRCS = main.cpp network.cpp irc_server.cpp client_data.cpp parsing.cpp
+SRCS = main.cpp network.cpp irc_server.cpp parsing.cpp
 
 ifdef MAKEDIR:
 !ifdef MAKEDIR
@@ -6,7 +6,6 @@ ifdef MAKEDIR:
 # ========= MAKEFILE FOR WINDOWS ========= #
 
 FLAGS = /W3 /WX /std:c++14 /EHsc
-SRCS = $(SRCS) network_windows.cpp
 OBJS = $(SRCS:.cpp=.obj)
 NAME = ircserv.exe
 
@@ -26,7 +25,7 @@ fclean: clean
 
 re: fclean all
 
-run: $(NAME)
+run: re
 	$(NAME) 6969 ok
 
 .PHONY: all clean fclean re run
@@ -38,16 +37,7 @@ else
 
 # ========= MAKEFILE FOR UNIX ========= #
 
-# Detect if the OS is macOS or Linux
-UNAME_S := $(shell uname -s)
-ifeq ($(UNAME_S), Darwin)
-    OS_SRCS = network_apple.cpp
-else
-    OS_SRCS = network_linux.cpp
-endif
-
 FLAGS = -Wall -Wextra -Werror -std=c++98
-SRCS += $(OS_SRCS)
 OBJS = $(SRCS:.cpp=.o)
 NAME = ircserv
 
