@@ -45,7 +45,10 @@ void IrcServer::on_client_message(Connection& connection, std::string& message) 
     Command command(message);
 
     // Get the client data
-    ClientData& client_data = this->clients[connection.get_fd()];
+    std::map<FileDescriptor, ClientData>::iterator it = this->clients.find(connection.get_fd());
+    if (it == this->clients.end())
+        return;
+    ClientData& client_data = it->second;
 
     // Handle CAP command
     if (command.name == "CAP") {
@@ -182,8 +185,22 @@ void IrcServer::on_client_message(Connection& connection, std::string& message) 
             std::string key = (i < keys.size()) ? keys[i] : "";
             (void)key; // TODO: handle channel keys
             client_data.join_channel(channel_name);
+            broadcast_message(channel_name, "JOIN " + channel_name, client_data.nickname);
             send_numeric_reply(connection, 332, channel_name + " :Very good topic");
             // TODO: Handle the topic
+        }
+    }
+}
+
+void IrcServer::broadcast_message(std::string& channel, const std::string& message, const std::string& prefix) {
+    for (size_t i = 0; i < this->get_connections().size(); ++i) {
+        Connection& connection = this->get_connections()[i];
+        ClientData& client_data = this->clients[connection.get_fd()];
+        for (size_t j = 0; j < client_data.channels.size(); ++j) {
+            if (client_data.channels[j] == channel) {
+                send_message(connection, message, prefix);
+                break;
+            }
         }
     }
 }

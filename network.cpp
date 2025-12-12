@@ -7,7 +7,7 @@ FileDescriptor Connection::get_fd() const { return this->fd; }
 
 void Connection::send_message(std::string message) {
     std::cout << "Queueing message to connection (" << this->fd << "): " << message << std::endl;
-    this->message_queue.push(message + "\n");
+    this->message_queue.push(message + "\n\r");
 }
 
 Network::Network() {
@@ -258,8 +258,11 @@ void close_connection(FileDescriptor connection_fd) {
 
 int receive_data(FileDescriptor connection_fd, char* buffer, size_t size) {
     int bytes_read = recv(connection_fd, buffer, size, 0);
-    if (bytes_read < 0)
+    if (bytes_read < 0) {
+        if (errno == EWOULDBLOCK || errno == EAGAIN)
+            return 0;
         throw std::runtime_error("Failed to receive data");
+    }
     if (bytes_read == 0)
         throw std::runtime_error("Connection closed by client");
     return bytes_read;
@@ -267,8 +270,12 @@ int receive_data(FileDescriptor connection_fd, char* buffer, size_t size) {
 
 int send_data(FileDescriptor connection_fd, const char* buffer, size_t size) {
     int bytes_sent = send(connection_fd, buffer, size, 0);
-    if (bytes_sent < 0)
+    if (bytes_sent < 0) {
+
+        if (errno == EWOULDBLOCK || errno == EAGAIN)
+            return 0;
         throw std::runtime_error("Failed to send data");
+    }
     return bytes_sent;
 }
 

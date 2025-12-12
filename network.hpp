@@ -17,6 +17,7 @@ typedef WSAPOLLFD PollFileDescriptor;
 
 #ifndef _WIN32
 #include <arpa/inet.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <sys/poll.h>
 #include <unistd.h>

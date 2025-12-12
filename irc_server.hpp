@@ -30,6 +30,8 @@ class IrcServer : public Network {
     void on_client_disconnected(Connection& connection);
     void on_client_message(Connection& connection, std::string& message);
 
+    void broadcast_message(std::string& channel, const std::string& message, const std::string& prefix = "pony.irc");
+
   public:
     IrcServer(std::string password);
 };
