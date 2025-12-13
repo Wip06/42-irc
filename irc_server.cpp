@@ -185,16 +185,33 @@ void IrcServer::on_client_message(Connection& connection, std::string& message) 
             std::string key = (i < keys.size()) ? keys[i] : "";
             (void)key; // TODO: handle channel keys
             client_data.join_channel(channel_name);
-            broadcast_message(channel_name, "JOIN " + channel_name, client_data.nickname);
+            broadcast_message(channel_name, client_data.nickname, "JOIN " + channel_name);
             send_numeric_reply(connection, 332, channel_name + " :Very good topic");
             // TODO: Handle the topic
         }
     }
+
+    // Handle PRIVMSG command
+    if (command.name == "PRIVMSG") {
+        if (command.arguments.size() < 2) {
+            send_numeric_reply(connection, 461, "Not enough parameters");
+            return;
+        }
+        std::string target = command.arguments[0];
+        std::string msg = command.arguments[1];
+
+        // TODO: Check for permissions
+        broadcast_message(target, client_data.nickname, "PRIVMSG " + target + " :" + msg, connection.get_fd());
+        return;
+    }
 }
 
-void IrcServer::broadcast_message(std::string& channel, const std::string& message, const std::string& prefix) {
+void IrcServer::broadcast_message(std::string& channel, const std::string& prefix, const std::string& message,
+                                  FileDescriptor exclude_fd) {
     for (size_t i = 0; i < this->get_connections().size(); ++i) {
         Connection& connection = this->get_connections()[i];
+        if (connection.get_fd() == exclude_fd)
+            continue;
         ClientData& client_data = this->clients[connection.get_fd()];
         for (size_t j = 0; j < client_data.channels.size(); ++j) {
             if (client_data.channels[j] == channel) {
