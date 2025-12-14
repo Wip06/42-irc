@@ -171,8 +171,12 @@ void close_connection(FileDescriptor connection_fd) {
 
 int receive_data(FileDescriptor connection_fd, char* buffer, size_t size) {
     int bytes_read = recv(connection_fd, buffer, (int)size, 0);
-    if (bytes_read == SOCKET_ERROR)
+    if (bytes_read == SOCKET_ERROR) {
+        int error = WSAGetLastError();
+        if (error == WSAEWOULDBLOCK || error == WSAEINTR)
+            return 0;
         throw std::runtime_error("Failed to receive data");
+    }
     if (bytes_read == 0)
         throw std::runtime_error("Connection closed by client");
     return bytes_read;
@@ -180,8 +184,12 @@ int receive_data(FileDescriptor connection_fd, char* buffer, size_t size) {
 
 int send_data(FileDescriptor connection_fd, const char* buffer, size_t size) {
     int bytes_sent = send(connection_fd, buffer, (int)size, 0);
-    if (bytes_sent == SOCKET_ERROR)
+    if (bytes_sent == SOCKET_ERROR) {
+        int error = WSAGetLastError();
+        if (error == WSAEWOULDBLOCK || error == WSAEINTR)
+            return 0;
         throw std::runtime_error("Failed to send data");
+    }
     return bytes_sent;
 }
 
