@@ -188,6 +188,9 @@ void IrcServer::on_client_message(Connection& connection, std::string& message) 
         broadcast_message(target, client_data.nickname, "PRIVMSG " + target + " :" + msg, connection.get_fd());
         return;
     }
+
+    // Unknown command
+    send_numeric_reply(connection, 421, command.name + " :Unknown command");
 }
 
 void IrcServer::broadcast_message(std::string& channel, const std::string& prefix, const std::string& message,
