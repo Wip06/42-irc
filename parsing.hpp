@@ -4,8 +4,9 @@
 #include <string>
 #include <vector>
 
+std::vector<std::string> split_string(const std::string& str, char delimiter);
 void remove_leading_spaces(std::string& str);
-std::string parse_channel_name(const std::string& arg);
+bool is_channel_name(const std::string& arg);
 
 template <typename T> std::string to_string(const T& value) {
     std::ostringstream oss;

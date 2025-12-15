@@ -1,5 +1,21 @@
 #include "parsing.hpp"
 
+std::vector<std::string> split_string(const std::string& str, char delimiter) {
+    std::vector<std::string> result;
+    std::string temp = str;
+    while (!temp.empty()) {
+        size_t position = temp.find(delimiter);
+        if (position != std::string::npos) {
+            result.push_back(temp.substr(0, position));
+            temp.erase(0, position + 1);
+        } else {
+            result.push_back(temp);
+            temp.clear();
+        }
+    }
+    return result;
+}
+
 void remove_leading_spaces(std::string& str) {
     size_t pos = str.find_first_not_of(' ');
     if (pos != std::string::npos) {
@@ -9,20 +25,16 @@ void remove_leading_spaces(std::string& str) {
     }
 }
 
-std::string parse_channel_name(const std::string& arg) {
-    if (arg.empty()) {
-        throw std::invalid_argument("empty channel name");
-    }
-    if (arg.length() > 200) {
-        throw std::invalid_argument("channel name too long");
-    }
-    if (arg[0] != '#' && arg[0] != '&') {
-        throw std::invalid_argument("invalid channel prefix");
-    }
-    if (arg.find(' ') != std::string::npos || arg.find('\a') != std::string::npos) {
-        throw std::invalid_argument("invalid character in channel name");
-    }
-    return arg;
+bool is_channel_name(const std::string& arg) {
+    if (arg.empty())
+        return false;
+    if (arg.length() > 200)
+        return false;
+    if (arg[0] != '#' && arg[0] != '&')
+        return false;
+    if (arg.find(' ') != std::string::npos || arg.find('\a') != std::string::npos)
+        return false;
+    return true;
 }
 
 Command::Command(std::string message) {

@@ -150,34 +150,18 @@ void IrcServer::on_client_message(Connection& connection, std::string& message) 
         }
 
         // Parse channel names
-        std::string channels_arg = command.arguments[0];
-        std::vector<std::string> channels = std::vector<std::string>();
-        while (!channels_arg.empty()) {
-            size_t position = channels_arg.find(',');
-            if (position != std::string::npos) {
-                channels.push_back(channels_arg.substr(0, position));
-                channels_arg.erase(0, position + 1);
-            } else {
-                channels.push_back(parse_channel_name(channels_arg));
-                channels_arg.clear();
+        std::vector<std::string> channels = split_string(command.arguments[0], ',');
+        for (size_t i = 0; i < channels.size(); ++i) {
+            if (!is_channel_name(channels[i])) {
+                send_numeric_reply(connection, 403, channels[i] + " :No such channel");
+                return;
             }
         }
 
         // Parse keys if provided
         std::vector<std::string> keys = std::vector<std::string>();
-        if (command.arguments.size() >= 2) {
-            std::string keys_arg = command.arguments[1];
-            while (!keys_arg.empty()) {
-                size_t position = keys_arg.find(',');
-                if (position != std::string::npos) {
-                    keys.push_back(keys_arg.substr(0, position));
-                    keys_arg.erase(0, position + 1);
-                } else {
-                    keys.push_back(keys_arg);
-                    keys_arg.clear();
-                }
-            }
-        }
+        if (command.arguments.size() >= 2)
+            keys = split_string(command.arguments[1], ',');
 
         // Process each channel join
         for (size_t i = 0; i < channels.size(); ++i) {
