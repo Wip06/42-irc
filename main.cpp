@@ -39,5 +39,6 @@ int main(int argc, char** argv) {
 
     // Start the server
     server.run(port);
+    std::cout << "Server stopped." << std::endl;
     return 0;
 }
