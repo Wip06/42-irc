@@ -4,7 +4,7 @@
 #include <iostream>
 
 Connection::Connection(FileDescriptor connection_fd)
-    : fd(connection_fd), read_buffer(""), message_queue(), data(ClientData()) {}
+    : read_buffer(""), message_queue(), fd(connection_fd), data(ClientData()) {}
 
 void Connection::send_message(std::string message) {
     std::cout << *this << " queueing message: " << COLOR_BLUE << message << COLOR_RESET << std::endl;
