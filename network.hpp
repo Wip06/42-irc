@@ -1,5 +1,6 @@
 #pragma once
 
+#include "client_data.hpp"
 #include <queue>
 #include <string>
 
@@ -34,36 +35,37 @@ class Connection {
     friend class Network;
 
   private:
-    FileDescriptor fd;
     std::string read_buffer;
     std::queue<std::string> message_queue;
 
     Connection(FileDescriptor connection_fd);
 
   public:
-    FileDescriptor get_fd() const;
+    FileDescriptor fd;
+    ClientData data;
+
     void send_message(std::string message);
 };
+
+std::ostream& operator<<(std::ostream& os, const Connection& connection);
 
 class Network {
   private:
     FileDescriptor listener_fd;
-    std::vector<Connection> connections;
     bool stop_requested;
 
-    void update_connection(Connection& connection);
+    void read_incoming_data(Connection& connection);
+    void write_pending_messages(Connection& connection);
 
   public:
+    std::vector<Connection*> connections;
+
     Network();
 
     void run(unsigned short port);
     void request_stop();
 
-    virtual void on_client_connected(Connection& connection) = 0;
-    virtual void on_client_disconnected(Connection& connection) = 0;
     virtual void on_client_message(Connection& connection, std::string& message) = 0;
-
-    std::vector<Connection>& get_connections();
 };
 
 void set_non_blocking(FileDescriptor fd);

@@ -1,4 +1,4 @@
-SRCS = main.cpp network.cpp irc_server.cpp parsing.cpp
+SRCS = main.cpp network.cpp irc_server.cpp client_data.cpp parsing.cpp
 
 ifdef MAKEDIR:
 !ifdef MAKEDIR

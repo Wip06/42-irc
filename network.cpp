@@ -1,22 +1,29 @@
 #include "network.hpp"
+#include "client_data.hpp"
+#include "colors.hpp"
 #include <iostream>
 
-Connection::Connection(FileDescriptor connection_fd) : fd(connection_fd), read_buffer(""), message_queue() {}
-
-FileDescriptor Connection::get_fd() const { return this->fd; }
+Connection::Connection(FileDescriptor connection_fd)
+    : fd(connection_fd), read_buffer(""), message_queue(), data(ClientData()) {}
 
 void Connection::send_message(std::string message) {
-    std::cout << "Queueing message to connection (" << this->fd << "): " << message << std::endl;
+    std::cout << *this << " queueing message: " << COLOR_BLUE << message << COLOR_RESET << std::endl;
     this->message_queue.push(message + "\n\r");
+}
+
+std::ostream& operator<<(std::ostream& os, const Connection& connection) {
+    os << COLOR_CYAN << "Connection(fd=" << COLOR_GREEN << connection.fd << COLOR_CYAN;
+    if (!connection.data.nickname.empty())
+        os << ", nickname=" << COLOR_YELLOW << connection.data.nickname << COLOR_CYAN;
+    os << ")" << COLOR_RESET;
+    return os;
 }
 
 Network::Network() {
     this->listener_fd = -1;
-    this->connections = std::vector<Connection>();
+    this->connections = std::vector<Connection*>();
     this->stop_requested = false;
 }
-
-std::vector<Connection>& Network::get_connections() { return this->connections; }
 
 void Network::run(unsigned short port) {
     this->listener_fd = open_listener_socket(port);
@@ -30,15 +37,16 @@ void Network::run(unsigned short port) {
         poll_fds.clear();
         register_for_polling(poll_fds, this->listener_fd, POLL_READ);
         for (size_t i = 0; i < this->connections.size(); ++i) {
-            FileDescriptor fd = this->connections[i].fd;
-            if (!this->connections[i].message_queue.empty())
+            FileDescriptor fd = this->connections[i]->fd;
+            if (!this->connections[i]->message_queue.empty())
                 register_for_polling(poll_fds, fd, POLL_READ | POLL_WRITE);
             else
                 register_for_polling(poll_fds, fd, POLL_READ);
         }
 
         // Poll for events
-        std::cout << "Polling " << poll_fds.size() << " file descriptors..." << std::endl;
+        std::cout << COLOR_MAGENTA << "Polling " << COLOR_GREEN << poll_fds.size() << COLOR_MAGENTA
+                  << " file descriptors..." << COLOR_RESET << std::endl;
         if (generic_poll(poll_fds) <= 0)
             continue;
         for (size_t i = 0; i < poll_fds.size(); ++i) {
@@ -48,36 +56,47 @@ void Network::run(unsigned short port) {
             if (i == 0) {
                 FileDescriptor connection_fd = accept_connection(this->listener_fd);
                 set_non_blocking(connection_fd);
-                this->connections.push_back(Connection(connection_fd));
-                std::cout << "Connection (" << connection_fd << ") accepted" << std::endl;
-                this->on_client_connected(this->connections.back());
+                this->connections.push_back(new Connection(connection_fd));
+                std::cout << *this->connections.back() << " accepted" << std::endl;
             } else {
-                Connection& connection = this->connections[i - 1];
+                Connection& connection = *this->connections[i - 1];
                 try {
-                    this->update_connection(connection);
+                    this->read_incoming_data(connection);
                 } catch (std::exception& e) {
-                    this->on_client_disconnected(connection);
-                    std::cerr << "Connection (" << connection.fd << ") disconnected: " << e.what() << std::endl;
+                    std::cerr << connection << " disconnected: " << COLOR_RED << e.what() << COLOR_RESET << std::endl;
                     close_connection(connection.fd);
                     connection.fd = INVALID_FD;
                 }
             }
         }
 
+        // Write pending messages
+        for (size_t i = 0; i < connections.size(); ++i) {
+            Connection& connection = *this->connections[i];
+            try {
+                this->write_pending_messages(connection);
+            } catch (std::exception& e) {
+                std::cerr << connection << " disconnected: " << COLOR_RED << e.what() << COLOR_RESET << std::endl;
+                close_connection(connection.fd);
+                connection.fd = INVALID_FD;
+            }
+        }
+
         // Remove closed connections
         for (size_t i = 0; i < this->connections.size(); ++i) {
-            if (this->connections[i].fd != INVALID_FD)
+            if (this->connections[i]->fd != INVALID_FD)
                 continue;
+            delete this->connections[i];
             this->connections.erase(this->connections.begin() + i--);
         }
     }
 
     // Close all connections
     while (!this->connections.empty()) {
-        Connection& connection = this->connections.back();
-        this->on_client_disconnected(connection);
-        std::cout << "Connection (" << connection.fd << ") closed" << std::endl;
-        close_connection(connection.fd);
+        Connection* connection = this->connections.back();
+        std::cout << *connection << " disconnected" << std::endl;
+        close_connection(connection->fd);
+        delete connection;
         this->connections.pop_back();
     }
 
@@ -86,32 +105,42 @@ void Network::run(unsigned short port) {
 
 void Network::request_stop() { this->stop_requested = true; }
 
-void Network::update_connection(Connection& connection) {
-    // Handle read events
-    char buffer[4096];
-    int bytes_read = receive_data(connection.fd, buffer, sizeof(buffer));
-    if (bytes_read > 0) {
-        connection.read_buffer.append(buffer, bytes_read);
-        size_t position;
-        while ((position = connection.read_buffer.find('\n')) != std::string::npos) {
-            std::string line = connection.read_buffer.substr(0, position);
-            if (!line.empty() && line[line.size() - 1] == '\r')
-                line.erase(line.size() - 1);
-            connection.read_buffer.erase(0, position + 1);
-            std::cout << "Received message from connection (" << connection.fd << "): " << line << std::endl;
-            this->on_client_message(connection, line);
+void Network::read_incoming_data(Connection& connection) {
+    while (true) {
+        char buffer[4096];
+        int bytes_read = receive_data(connection.fd, buffer, sizeof(buffer));
+        if (bytes_read > 0) {
+            connection.read_buffer.append(buffer, bytes_read);
+            size_t position;
+            while ((position = connection.read_buffer.find('\n')) != std::string::npos) {
+                std::string line = connection.read_buffer.substr(0, position);
+                if (!line.empty() && line[line.size() - 1] == '\r')
+                    line.erase(line.size() - 1);
+                connection.read_buffer.erase(0, position + 1);
+                std::cout << connection << " received message: " << COLOR_GREEN << line << COLOR_RESET << std::endl;
+                this->on_client_message(connection, line);
+            }
+        } else {
+            break;
         }
     }
+}
 
-    // Handle write events
-    if (!connection.message_queue.empty()) {
+void Network::write_pending_messages(Connection& connection) {
+    while (!connection.message_queue.empty()) {
         std::string& message = connection.message_queue.front();
         int bytes_sent = send_data(connection.fd, message.c_str(), message.size());
         if (bytes_sent > 0) {
             if ((size_t)bytes_sent < message.size())
                 message.erase(0, bytes_sent);
-            else
+            else {
                 connection.message_queue.pop();
+                if (connection.message_queue.empty()) {
+                    std::cout << connection << " all pending messages sent" << std::endl;
+                }
+            }
+        } else {
+            break;
         }
     }
 }
