@@ -6,18 +6,22 @@ ClientData::ClientData()
 
 bool ClientData::is_registered() const { return !nickname.empty() && !username.empty() && !realname.empty(); }
 
-void ClientData::join_channel(const std::string& channel) {
+void ClientData::join_channel(const std::string& channel, bool is_operator) {
     for (std::vector<std::string>::iterator it = this->channels.begin(); it != channels.end(); ++it) {
         if (*it == channel)
             return;
     }
     channels.push_back(channel);
+    operator_flags.push_back(is_operator);
 }
 
 void ClientData::leave_channel(const std::string& channel) {
     for (std::vector<std::string>::iterator it = this->channels.begin(); it != channels.end(); ++it) {
-        if (*it == channel)
+        if (*it == channel) {
             channels.erase(it);
+            operator_flags.erase(operator_flags.begin() + (it - channels.begin()));
+            return;
+        }
     }
 }
 
@@ -25,6 +29,14 @@ bool ClientData::is_in_channel(const std::string& channel) const {
     for (size_t i = 0; i < this->channels.size(); ++i) {
         if (this->channels[i] == channel)
             return true;
+    }
+    return false;
+}
+
+bool ClientData::is_channel_operator(const std::string& channel) const {
+    for (size_t i = 0; i < this->channels.size(); ++i) {
+        if (this->channels[i] == channel)
+            return this->operator_flags[i];
     }
     return false;
 }
@@ -176,7 +188,7 @@ void IrcServer::on_client_message(Connection& connection, std::string& message) 
             std::string channel_name = channels[i];
             std::string key = (i < keys.size()) ? keys[i] : "";
             (void)key; // TODO: handle channel keys
-            client_data.join_channel(channel_name);
+            client_data.join_channel(channel_name, get_clients_in_channel(channel_name).empty());
             broadcast_message(channel_name, client_data.nickname, "JOIN " + channel_name);
             send_numeric_reply(connection, 332, channel_name + " :Very good topic"); // TODO: Handle the topic
             send_namereply(connection, channel_name);
@@ -258,6 +270,16 @@ void IrcServer::on_client_message(Connection& connection, std::string& message) 
     send_numeric_reply(connection, 421, command.name + " :Unknown command");
 }
 
+std::vector<ClientData*> IrcServer::get_clients_in_channel(const std::string& channel) {
+    std::vector<ClientData*> clients_in_channel;
+    for (std::map<FileDescriptor, ClientData>::iterator it = this->clients.begin(); it != this->clients.end(); ++it) {
+        ClientData& client_data = it->second;
+        if (client_data.is_in_channel(channel))
+            clients_in_channel.push_back(&client_data);
+    }
+    return clients_in_channel;
+}
+
 void IrcServer::broadcast_message(std::string& channel, const std::string& prefix, const std::string& message,
                                   FileDescriptor exclude_fd) {
     for (size_t i = 0; i < this->get_connections().size(); ++i) {
@@ -279,6 +301,8 @@ void IrcServer::send_namereply(Connection& connection, const std::string& channe
         if (client_data.is_in_channel(channel)) {
             if (!names_list.empty())
                 names_list += " ";
+            if (client_data.is_channel_operator(channel))
+                names_list += "@";
             names_list += client_data.nickname;
         }
     }
