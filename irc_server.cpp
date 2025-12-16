@@ -1,5 +1,7 @@
 #include "irc_server.hpp"
+#include "client_data.hpp"
 #include <iostream>
+#include <vector>
 
 #define SERVER_NAME "pony.irc"
 #define SERVER_PREFIX std::string(":") + SERVER_NAME
@@ -175,15 +177,8 @@ void IrcServer::on_client_message(Connection& connection, std::string& message) 
             std::string channel_name = channels[i];
             std::string key = (i < keys.size()) ? keys[i] : "";
             (void)key; // TODO: handle channel keys
-            bool channel_exists = false;
-            for (size_t j = 0; j < this->connections.size(); ++j) {
-                Connection& other = *this->connections[j];
-                if (other.data.is_in_channel(channel_name)) {
-                    channel_exists = true;
-                    break;
-                }
-            }
-            connection.data.join_channel(channel_name, !channel_exists);
+            Rc<ChannelInfo> channel = get_or_create_channel(channel_name, connection.data.nickname);
+            connection.data.join_channel(channel);
             for (size_t j = 0; j < this->connections.size(); ++j) {
                 Connection& other = *this->connections[j];
                 if (other.data.is_in_channel(channel_name))
@@ -262,8 +257,44 @@ void IrcServer::on_client_message(Connection& connection, std::string& message) 
         return;
     }
 
+    // Handle MODE command
+    if (command.name == "MODE") {
+        if (command.arguments.size() < 1) {
+            connection.send_message(ERR_NEEDMOREPARAMS("MODE"));
+            return;
+        }
+        std::string target = command.arguments[0];
+
+        if (is_channel_name(target)) {
+            if (!connection.data.is_in_channel(target)) {
+                connection.send_message(ERR_NOSUCHCHANNEL(target));
+                return;
+            }
+        }
+    }
+
     // Unknown command
     connection.send_message(ERR_UNKNOWNCOMMAND(command.name));
+}
+
+Rc<ChannelInfo> IrcServer::get_or_create_channel(const std::string& channel_name, std::string creator) {
+    for (size_t i = 0; i < this->connections.size(); ++i) {
+        Connection& other = *this->connections[i];
+        for (size_t j = 0; j < other.data.channels.size(); ++j) {
+            if (other.data.channels[j]->name == channel_name) {
+                return other.data.channels[j];
+            }
+        }
+    }
+    Rc<ChannelInfo> new_channel(new ChannelInfo());
+    new_channel->name = channel_name;
+    new_channel->operators = std::vector<std::string>();
+    new_channel->operators.push_back(creator);
+    new_channel->is_topic_protected = true;
+    new_channel->is_invite_only = false;
+    new_channel->user_limit = 10;
+    new_channel->key = "";
+    return new_channel;
 }
 
 void IrcServer::send_namereply(Connection& connection, const std::string& channel) {
