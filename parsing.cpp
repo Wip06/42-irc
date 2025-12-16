@@ -82,4 +82,10 @@ Command::Command(std::string message) {
             }
         }
     }
+
+    // Validate command name
+    if (this->name.empty())
+        throw std::invalid_argument("invalid irc message format");
+    for (size_t i = 0; i < this->name.length(); ++i)
+        this->name[i] = std::toupper(this->name[i]);
 }
