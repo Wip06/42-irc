@@ -21,6 +21,14 @@ void ClientData::leave_channel(const std::string& channel) {
     }
 }
 
+bool ClientData::is_in_channel(const std::string& channel) const {
+    for (size_t i = 0; i < this->channels.size(); ++i) {
+        if (this->channels[i] == channel)
+            return true;
+    }
+    return false;
+}
+
 IrcServer::IrcServer(std::string password) { this->password = password; }
 
 void IrcServer::on_client_connected(Connection& connection) { this->clients[connection.get_fd()] = ClientData(); }
@@ -170,9 +178,12 @@ void IrcServer::on_client_message(Connection& connection, std::string& message) 
             (void)key; // TODO: handle channel keys
             client_data.join_channel(channel_name);
             broadcast_message(channel_name, client_data.nickname, "JOIN " + channel_name);
-            send_numeric_reply(connection, 332, channel_name + " :Very good topic");
-            // TODO: Handle the topic
+            send_numeric_reply(connection, 332, channel_name + " :Very good topic"); // TODO: Handle the topic
+            send_namereply(connection, channel_name);
         }
+
+        // All done
+        return;
     }
 
     // Handle PRIVMSG command
@@ -200,11 +211,23 @@ void IrcServer::broadcast_message(std::string& channel, const std::string& prefi
         if (connection.get_fd() == exclude_fd)
             continue;
         ClientData& client_data = this->clients[connection.get_fd()];
-        for (size_t j = 0; j < client_data.channels.size(); ++j) {
-            if (client_data.channels[j] == channel) {
-                send_message(connection, message, prefix);
-                break;
-            }
+        if (!client_data.is_in_channel(channel))
+            continue;
+        send_message(connection, message, prefix);
+    }
+}
+
+void IrcServer::send_namereply(Connection& connection, const std::string& channel) {
+    ClientData& client_data = this->clients[connection.get_fd()];
+    std::string names_list = "";
+    for (std::map<FileDescriptor, ClientData>::iterator it = this->clients.begin(); it != this->clients.end(); ++it) {
+        ClientData& client_data = it->second;
+        if (client_data.is_in_channel(channel)) {
+            if (!names_list.empty())
+                names_list += " ";
+            names_list += client_data.nickname;
         }
     }
+    send_numeric_reply(connection, 353, client_data.nickname + " = " + channel + " :" + names_list);
+    send_numeric_reply(connection, 366, channel + " :End of /NAMES list");
 }
