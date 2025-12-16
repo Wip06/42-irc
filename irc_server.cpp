@@ -200,6 +200,30 @@ void IrcServer::on_client_message(Connection& connection, std::string& message) 
         return;
     }
 
+    // Handle WHO command
+    if (command.name == "WHO") {
+        if (command.arguments.size() < 1) {
+            send_numeric_reply(connection, 461, "Not enough parameters");
+            return;
+        }
+        std::string target = command.arguments[0];
+
+        // List users in the target channel
+        for (std::map<FileDescriptor, ClientData>::iterator i = this->clients.begin(); i != this->clients.end(); ++i) {
+            ClientData& other_client_data = i->second;
+            if (other_client_data.is_in_channel(target)) {
+                send_numeric_reply(connection, 352,
+                                   client_data.nickname + " " + target + " " + other_client_data.username +
+                                       " pony.irc pony.irc " + other_client_data.nickname + " H :0 " +
+                                       other_client_data.realname); // TODO: Handle operator flag
+            }
+        }
+        send_numeric_reply(connection, 315, target + " :End of /WHO list");
+
+        // All done
+        return;
+    }
+
     // Unknown command
     send_numeric_reply(connection, 421, command.name + " :Unknown command");
 }
