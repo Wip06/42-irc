@@ -27,10 +27,10 @@ jobs:
           jj git init
           jj config set --user user.name "Rebase Bot"
           jj config set --user user.email "rebase-bot@tipr.fr"
-          jj bookmark track 'glob:push-*@origin'
+          jj bookmark track 'glob:*@origin'
 
       - name: Auto Rebase PRs
-        run: jj rebase --skip-emptied -b 'bookmarks(glob:push-*)' -o 'trunk()'
+        run: jj rebase --skip-emptied -b 'roots(trunk()..mutable())' -o 'trunk()'
       
       - name: Push Rebased PRs
         run: jj git push --tracked
