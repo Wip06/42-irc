@@ -10,8 +10,6 @@ class IrcServer : public Network {
 
     void on_client_message(Connection& connection, std::string& message);
 
-    void broadcast_message(std::string& channel, const std::string& prefix, const std::string& message,
-                           FileDescriptor exclude_fd = INVALID_FD);
     void send_namereply(Connection& connection, const std::string& channel);
 
   public:

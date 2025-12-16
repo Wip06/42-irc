@@ -1,20 +1,43 @@
 #include "irc_server.hpp"
 #include <iostream>
 
+#define SERVER_NAME "pony.irc"
+#define SERVER_PREFIX std::string(":") + SERVER_NAME
+
+#define CMD_CAP_LS() SERVER_PREFIX + " CAP * LS :"
+#define CMD_JOIN(nickname, channel) std::string(":") + nickname + " JOIN " + channel
+#define CMD_PRIVMSG(sender, target, message) std::string(":") + sender + " PRIVMSG " + target + " :" + message
+
+#define RPL_WELCOME(nickname) SERVER_PREFIX + " 001 " + nickname + " :Welcome to the IRC Network " + nickname + "!"
+
+#define RPL_YOUREOPER() SERVER_PREFIX + " 381 :You are now an IRC operator"
+#define RPL_TOPIC(channel, topic) SERVER_PREFIX + " 332 " + channel + " :" + topic
+#define RPL_WHOREPLY(sender, channel, username, nickname, realname, flags)                                             \
+    SERVER_PREFIX + " 352 " + sender + " " + channel + " " + username + " hidden.irc " + SERVER_NAME + " " +           \
+        nickname + " H" + flags + " :0 " + realname
+
+#define RPL_ENDOFWHO(channel) SERVER_PREFIX + " 315 " + channel + " :End of /WHO list"
+
+#define RPL_NAMEREPLY(nickname, channel, names_list)                                                                   \
+    SERVER_PREFIX + " 353 " + nickname + " = " + channel + " :" + names_list
+#define RPL_ENDOFNAMES(channel) SERVER_PREFIX + " 366 " + channel + " :End of /NAMES list"
+
+#define ERR_NOSUCHNICK(nickname) SERVER_PREFIX + " 401 " + nickname + " :No such nick/channel"
+#define ERR_NOSUCHCHANNEL(channel) SERVER_PREFIX + " 403 " + channel + " :No such channel"
+#define ERR_CANNOTSENDTOCHAN(channel) SERVER_PREFIX + " 404 " + channel + " :Cannot send to channel"
+#define ERR_TOOMANYCHANNELS(channel) SERVER_PREFIX + " 405 " + channel + " :You have joined too many channels"
+#define ERR_WASNOSUCHNICK(nickname) SERVER_PREFIX + " 406 " + nickname + " :There was no such nickname"
+#define ERR_TOOMANYTARGETS(target) SERVER_PREFIX + " 407 " + target + " :Duplicate recipients. No message delivered"
+
+#define ERR_NICKNAMEINUSE(nickname) SERVER_PREFIX + " 433 " + nickname + " :Nickname is already in use"
+#define ERR_NOTREGISTERED() SERVER_PREFIX + " 451 :You have not registered"
+
+#define ERR_NEEDMOREPARAMS(command) SERVER_PREFIX + " 461 " + command + " :Not enough parameters"
+#define ERR_ALREADYREGISTRED() SERVER_PREFIX + " 462 :You may not register"
+#define ERR_PASSWDMISMATCH() SERVER_PREFIX + " 464 :Password incorrect"
+#define ERR_UNKNOWNCOMMAND(command) SERVER_PREFIX + " 421 " + command + " :Unknown command"
+
 IrcServer::IrcServer(std::string password) { this->password = password; }
-
-static void send_message(Connection& connection, const std::string& message, const std::string& prefix = "pony.irc") {
-    std::ostringstream oss;
-    oss << ":" << prefix << " " << message;
-    connection.send_message(oss.str());
-}
-
-static void send_numeric_reply(Connection& connection, int code, const std::string& message,
-                               const std::string& prefix = "pony.irc") {
-    std::ostringstream oss;
-    oss << code << " " << message;
-    send_message(connection, oss.str(), prefix);
-}
 
 void IrcServer::on_client_message(Connection& connection, std::string& message) {
     // Parse the command
@@ -23,18 +46,18 @@ void IrcServer::on_client_message(Connection& connection, std::string& message) 
     // Handle CAP command
     if (command.name == "CAP") {
         if (command.arguments.size() >= 1 && command.arguments[0] == "LS")
-            send_message(connection, "CAP * LS :");
+            connection.send_message(CMD_CAP_LS());
         return;
     }
 
     // Handle PASS command
     if (command.name == "PASS") {
         if (connection.data.is_registered()) {
-            send_numeric_reply(connection, 462, "You may not register");
+            connection.send_message(ERR_ALREADYREGISTRED());
             return;
         }
         if (command.arguments.size() < 1) {
-            send_numeric_reply(connection, 461, "Not enough parameters");
+            connection.send_message(ERR_NEEDMOREPARAMS("PASS"));
             return;
         }
         connection.data.password = command.arguments[0];
@@ -43,14 +66,18 @@ void IrcServer::on_client_message(Connection& connection, std::string& message) 
 
     // Check password validity for next commands
     if (connection.data.password != this->password) {
-        send_numeric_reply(connection, 464, "Password incorrect");
+        connection.send_message(ERR_PASSWDMISMATCH());
         return;
     }
 
     // Handle NICK command
     if (command.name == "NICK") {
+        if (connection.data.is_registered()) {
+            connection.send_message(ERR_ALREADYREGISTRED());
+            return;
+        }
         if (command.arguments.size() < 1) {
-            send_numeric_reply(connection, 461, "Not enough parameters");
+            connection.send_message(ERR_NEEDMOREPARAMS("NICK"));
             return;
         }
         std::string nickname = command.arguments[0];
@@ -59,41 +86,51 @@ void IrcServer::on_client_message(Connection& connection, std::string& message) 
         for (size_t i = 0; i < this->connections.size(); ++i) {
             Connection& other = *this->connections[i];
             if (other.fd != connection.fd && other.data.nickname == nickname) {
-                send_numeric_reply(connection, 433, nickname + " :Nickname is already in use");
+                connection.send_message(ERR_NICKNAMEINUSE(nickname));
                 return;
             }
         }
 
         // Store the nickname
         connection.data.nickname = command.arguments[0];
+
+        // Send welcome if registration is complete
+        if (connection.data.is_registered()) {
+            connection.send_message(RPL_WELCOME(connection.data.nickname));
+        }
         return;
     }
 
     // Handle USER command
     if (command.name == "USER") {
         if (connection.data.is_registered()) {
-            send_numeric_reply(connection, 462, "You may not register");
+            connection.send_message(ERR_ALREADYREGISTRED());
             return;
         }
         if (command.arguments.size() < 4) {
-            send_numeric_reply(connection, 461, "Not enough parameters");
+            connection.send_message(ERR_NEEDMOREPARAMS("USER"));
             return;
         }
         connection.data.username = command.arguments[0];
         connection.data.realname = command.arguments[3];
+
+        // Send welcome if registration is complete
+        if (connection.data.is_registered()) {
+            connection.send_message(RPL_WELCOME(connection.data.nickname));
+        }
         return;
     }
 
     // Don't allow other commands until registration is complete
     if (!connection.data.is_registered()) {
-        send_numeric_reply(connection, 451, "You have not registered");
+        connection.send_message(ERR_NOTREGISTERED());
         return;
     }
 
     // Handle OPER command
     if (command.name == "OPER") {
         if (command.arguments.size() < 2) {
-            send_numeric_reply(connection, 461, "Not enough parameters");
+            connection.send_message(ERR_NEEDMOREPARAMS("OPER"));
             return;
         }
         std::string username = command.arguments[0];
@@ -102,20 +139,20 @@ void IrcServer::on_client_message(Connection& connection, std::string& message) 
         // Validate operator credentials (we don't have config so it is
         // hardcoded here)
         if (username != "admin" || password != "adminpass") {
-            send_numeric_reply(connection, 464, "Password incorrect");
+            connection.send_message(ERR_PASSWDMISMATCH());
             return;
         }
 
         // Grant operator status
         connection.data.is_operator = true;
-        send_numeric_reply(connection, 381, "You are now an IRC operator");
+        connection.send_message(RPL_YOUREOPER());
         return;
     }
 
     // Handle JOIN command
     if (command.name == "JOIN") {
         if (command.arguments.size() < 1) {
-            send_numeric_reply(connection, 461, "Not enough parameters");
+            connection.send_message(ERR_NEEDMOREPARAMS("JOIN"));
             return;
         }
 
@@ -123,7 +160,7 @@ void IrcServer::on_client_message(Connection& connection, std::string& message) 
         std::vector<std::string> channels = split_string(command.arguments[0], ',');
         for (size_t i = 0; i < channels.size(); ++i) {
             if (!is_channel_name(channels[i])) {
-                send_numeric_reply(connection, 403, channels[i] + " :No such channel");
+                connection.send_message(ERR_NOSUCHCHANNEL(channels[i]));
                 return;
             }
         }
@@ -147,8 +184,12 @@ void IrcServer::on_client_message(Connection& connection, std::string& message) 
                 }
             }
             connection.data.join_channel(channel_name, !channel_exists);
-            broadcast_message(channel_name, connection.data.nickname, "JOIN " + channel_name);
-            send_numeric_reply(connection, 332, channel_name + " :Very good topic"); // TODO: Handle the topic
+            for (size_t j = 0; j < this->connections.size(); ++j) {
+                Connection& other = *this->connections[j];
+                if (other.data.is_in_channel(channel_name))
+                    other.send_message(CMD_JOIN(connection.data.nickname, channel_name));
+            }
+            connection.send_message(RPL_TOPIC(channel_name, "Very good topic")); // TODO: Handle the topic
             send_namereply(connection, channel_name);
         }
 
@@ -159,7 +200,7 @@ void IrcServer::on_client_message(Connection& connection, std::string& message) 
     // Handle PRIVMSG command
     if (command.name == "PRIVMSG") {
         if (command.arguments.size() < 2) {
-            send_numeric_reply(connection, 461, "Not enough parameters");
+            connection.send_message(ERR_NEEDMOREPARAMS("PRIVMSG"));
             return;
         }
         std::vector<std::string> targets = split_string(command.arguments[0], ',');
@@ -170,23 +211,27 @@ void IrcServer::on_client_message(Connection& connection, std::string& message) 
             std::string target = targets[i];
             if (is_channel_name(target)) {
                 if (!connection.data.is_in_channel(target)) {
-                    send_numeric_reply(connection, 404, target + " :Cannot send to channel");
+                    connection.send_message(ERR_CANNOTSENDTOCHAN(target));
                     continue;
                 }
-                broadcast_message(target, connection.data.nickname, "PRIVMSG " + target + " :" + msg, connection.fd);
+                for (size_t j = 0; j < this->connections.size(); ++j) {
+                    Connection& other = *this->connections[j];
+                    if (other.fd != connection.fd && other.data.is_in_channel(target))
+                        other.send_message(CMD_PRIVMSG(connection.data.nickname, target, msg));
+                }
             } else {
                 // Check if the target nickname exists
                 bool found = false;
                 for (size_t i = 0; i < this->connections.size(); ++i) {
                     Connection& other = *this->connections[i];
                     if (other.data.nickname == target) {
-                        send_message(other, "PRIVMSG " + target + " :" + msg, connection.data.nickname);
+                        other.send_message(CMD_PRIVMSG(connection.data.nickname, target, msg));
                         found = true;
                         break;
                     }
                 }
                 if (!found) {
-                    send_numeric_reply(connection, 401, target + " :No such nick/channel");
+                    connection.send_message(ERR_NOSUCHNICK(target));
                 }
             }
         }
@@ -196,7 +241,7 @@ void IrcServer::on_client_message(Connection& connection, std::string& message) 
     // Handle WHO command
     if (command.name == "WHO") {
         if (command.arguments.size() < 1) {
-            send_numeric_reply(connection, 461, "Not enough parameters");
+            connection.send_message(ERR_NEEDMOREPARAMS("WHO"));
             return;
         }
         std::string target = command.arguments[0];
@@ -206,31 +251,19 @@ void IrcServer::on_client_message(Connection& connection, std::string& message) 
             Connection& other = *this->connections[i];
             if (!other.data.is_in_channel(target))
                 continue;
-            send_numeric_reply(connection, 352,
-                               connection.data.nickname + " " + target + " " + other.data.username +
-                                   " pony.irc pony.irc " + other.data.nickname + " H :0 " +
-                                   other.data.realname); // TODO: Handle operator flag
+            std::string flags = other.data.is_operator ? "*" : "";
+            flags += other.data.is_channel_operator(target) ? "@" : "";
+            connection.send_message(RPL_WHOREPLY(connection.data.nickname, target, other.data.username,
+                                                 other.data.nickname, other.data.realname, flags));
         }
-        send_numeric_reply(connection, 315, target + " :End of /WHO list");
+        connection.send_message(RPL_ENDOFWHO(target));
 
         // All done
         return;
     }
 
     // Unknown command
-    send_numeric_reply(connection, 421, command.name + " :Unknown command");
-}
-
-void IrcServer::broadcast_message(std::string& channel, const std::string& prefix, const std::string& message,
-                                  FileDescriptor exclude_fd) {
-    for (size_t i = 0; i < this->connections.size(); ++i) {
-        Connection& connection = *this->connections[i];
-        if (connection.fd == exclude_fd)
-            continue;
-        if (!connection.data.is_in_channel(channel))
-            continue;
-        send_message(connection, message, prefix);
-    }
+    connection.send_message(ERR_UNKNOWNCOMMAND(command.name));
 }
 
 void IrcServer::send_namereply(Connection& connection, const std::string& channel) {
@@ -245,6 +278,6 @@ void IrcServer::send_namereply(Connection& connection, const std::string& channe
             names_list += "@";
         names_list += other.data.nickname;
     }
-    send_numeric_reply(connection, 353, connection.data.nickname + " = " + channel + " :" + names_list);
-    send_numeric_reply(connection, 366, channel + " :End of /NAMES list");
+    connection.send_message(RPL_NAMEREPLY(connection.data.nickname, channel, names_list));
+    connection.send_message(RPL_ENDOFNAMES(channel));
 }
