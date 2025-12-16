@@ -3,13 +3,14 @@
 #include <iostream>
 #include <sstream>
 #include <string>
+#include "colors.hpp"
 
 static IrcServer* g_server = NULL;
 
 void handle_signal(int signum) {
     (void)signum;
     if (g_server) {
-        std::cout << "\nStop requested. Stopping server..." << std::endl;
+        std::cout << COLOR_RED << "\nStop requested. Stopping server..." << COLOR_RESET << std::endl;
         g_server->request_stop();
     }
 }
@@ -39,6 +40,6 @@ int main(int argc, char** argv) {
 
     // Start the server
     server.run(port);
-    std::cout << "Server stopped." << std::endl;
+    std::cout << COLOR_RED << "Server stopped." << COLOR_RESET << std::endl;
     return 0;
 }
