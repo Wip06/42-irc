@@ -192,11 +192,41 @@ void IrcServer::on_client_message(Connection& connection, std::string& message) 
             send_numeric_reply(connection, 461, "Not enough parameters");
             return;
         }
-        std::string target = command.arguments[0];
+        std::vector<std::string> targets = split_string(command.arguments[0], ',');
         std::string msg = command.arguments[1];
 
-        // TODO: Check for permissions
-        broadcast_message(target, client_data.nickname, "PRIVMSG " + target + " :" + msg, connection.get_fd());
+        for (size_t i = 0; i < targets.size(); ++i) {
+            std::string target = targets[i];
+            if (is_channel_name(target)) {
+                if (!client_data.is_in_channel(target)) {
+                    send_numeric_reply(connection, 404, target + " :Cannot send to channel");
+                    continue;
+                }
+            } else {
+                // Check if the target nickname exists
+                bool found = false;
+                for (std::map<FileDescriptor, ClientData>::iterator it = this->clients.begin();
+                     it != this->clients.end(); ++it) {
+                    ClientData& other_client_data = it->second;
+                    if (other_client_data.nickname == target) {
+                        for (size_t i = 0; i < this->get_connections().size(); ++i) {
+                            Connection& conn = this->get_connections()[i];
+                            if (conn.get_fd() == it->first) {
+                                send_message(conn, "PRIVMSG " + target + " :" + msg, client_data.nickname);
+                                break;
+                            }
+                        }
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found) {
+                    send_numeric_reply(connection, 401, target + " :No such nick/channel");
+                }
+            }
+            // TODO: Check for permissions
+            broadcast_message(target, client_data.nickname, "PRIVMSG " + target + " :" + msg, connection.get_fd());
+        }
         return;
     }
 
