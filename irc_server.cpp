@@ -1,5 +1,6 @@
 #include "irc_server.hpp"
 #include "client_data.hpp"
+#include <algorithm>
 #include <iostream>
 #include <vector>
 
@@ -10,8 +11,11 @@
 #define CMD_JOIN(nickname, channel) std::string(":") + nickname + " JOIN " + channel
 #define CMD_PRIVMSG(sender, target, message) std::string(":") + sender + " PRIVMSG " + target + " :" + message
 #define CMD_MODE(sender, target, mode) std::string(":") + sender + " MODE " + target + " " + mode
+#define CMD_INVITE(sender, target, channel) std::string(":") + sender + " INVITE " + target + " " + channel
 
 #define RPL_WELCOME(nickname) SERVER_PREFIX + " 001 " + nickname + " :Welcome to the IRC Network " + nickname + "!"
+
+#define RPL_INVITING(sender, target, channel) SERVER_PREFIX + " 341 " + sender + " " + target + " " + channel
 
 #define RPL_YOUREOPER() SERVER_PREFIX + " 381 :You are now an IRC operator"
 #define RPL_TOPIC(channel, topic) SERVER_PREFIX + " 332 " + channel + " :" + topic
@@ -43,6 +47,9 @@
 #define ERR_USERNOTINCHANNEL(nickname, channel)                                                                        \
     SERVER_PREFIX + " 441 " + nickname + " " + channel + " :They aren't on that channel"
 #define ERR_NOTONCHANNEL(channel) SERVER_PREFIX + " 442 " + channel + " :You're not on that channel"
+#define ERR_USERONCHANNEL(nickname, channel)                                                                           \
+    SERVER_PREFIX + " 443 " + nickname + " " + channel + " :is already on channel"
+#define ERR_INVITEONLYCHAN(channel) SERVER_PREFIX + " 473 " + channel + " :Cannot join channel (+i)"
 #define ERR_CHANOPRIVSNEEDED(channel) SERVER_PREFIX + " 482 " + channel + " :You're not channel operator"
 
 IrcServer::IrcServer(std::string password) { this->password = password; }
@@ -157,6 +164,62 @@ void IrcServer::on_client_message(Connection& connection, std::string& message) 
         return;
     }
 
+    // Handle INVITE command
+    if (command.name == "INVITE") {
+        if (command.arguments.size() < 2) {
+            connection.send_message(ERR_NEEDMOREPARAMS("INVITE"));
+            return;
+        }
+
+        std::string target_nick = command.arguments[0];
+        std::string channel_name = command.arguments[1];
+
+        if (!is_channel_name(channel_name)) {
+            connection.send_message(ERR_NOSUCHCHANNEL(channel_name));
+            return;
+        }
+
+        if (!connection.data.is_in_channel(channel_name)) {
+            connection.send_message(ERR_NOTONCHANNEL(channel_name));
+            return;
+        }
+
+        if (!connection.data.is_channel_operator(channel_name) && !connection.data.is_operator) {
+            connection.send_message(ERR_CHANOPRIVSNEEDED(channel_name));
+            return;
+        }
+
+        Connection* target_connection = NULL;
+        for (size_t i = 0; i < this->connections.size(); ++i) {
+            Connection& other = *this->connections[i];
+            if (other.data.nickname == target_nick) {
+                target_connection = &other;
+                break;
+            }
+        }
+
+        if (!target_connection) {
+            connection.send_message(ERR_NOSUCHNICK(target_nick));
+            return;
+        }
+
+        if (target_connection->data.is_in_channel(channel_name)) {
+            connection.send_message(ERR_USERONCHANNEL(target_nick, channel_name));
+            return;
+        }
+
+        bool created = false;
+        Rc<ChannelInfo> channel = get_or_create_channel(channel_name, created);
+        (void)created;
+        if (std::find(channel->invited_users.begin(), channel->invited_users.end(), target_nick) ==
+            channel->invited_users.end())
+            channel->invited_users.push_back(target_nick);
+
+        target_connection->send_message(CMD_INVITE(connection.data.nickname, target_nick, channel_name));
+        connection.send_message(RPL_INVITING(connection.data.nickname, target_nick, channel_name));
+        return;
+    }
+
     // Handle JOIN command
     if (command.name == "JOIN") {
         if (command.arguments.size() < 1) {
@@ -185,7 +248,22 @@ void IrcServer::on_client_message(Connection& connection, std::string& message) 
             (void)key; // TODO: handle channel keys
             bool created = false;
             Rc<ChannelInfo> channel = get_or_create_channel(channel_name, created);
+
+            if (!created && channel->is_invite_only && !connection.data.is_operator) {
+                bool invited = std::find(channel->invited_users.begin(), channel->invited_users.end(),
+                                         connection.data.nickname) != channel->invited_users.end();
+                if (!invited) {
+                    connection.send_message(ERR_INVITEONLYCHAN(channel_name));
+                    continue;
+                }
+            }
             connection.data.join_channel(channel, created);
+            if (!channel->invited_users.empty()) {
+                std::vector<std::string>::iterator it =
+                    std::find(channel->invited_users.begin(), channel->invited_users.end(), connection.data.nickname);
+                if (it != channel->invited_users.end())
+                    channel->invited_users.erase(it);
+            }
             for (size_t j = 0; j < this->connections.size(); ++j) {
                 Connection& other = *this->connections[j];
                 if (other.data.is_in_channel(channel_name))
@@ -334,7 +412,33 @@ void IrcServer::on_client_message(Connection& connection, std::string& message) 
                     other.send_message(
                         CMD_MODE(connection.data.nickname, target, command.arguments[1] + " " + nick_to_op));
             }
+            return;
         }
+
+        if (command.arguments[1] == "+i" || command.arguments[1] == "-i") {
+            if (command.arguments.size() != 2) {
+                connection.send_message(ERR_NEEDMOREPARAMS("MODE"));
+                return;
+            }
+
+            // Update channel invite-only mode
+            bool created = false;
+            Rc<ChannelInfo> channel_info = this->get_or_create_channel(target, created);
+            if (command.arguments[1] == "+i") {
+                channel_info->is_invite_only = true;
+            } else {
+                channel_info->is_invite_only = false;
+            }
+
+            // Notify all channel members about the mode change
+            for (size_t j = 0; j < this->connections.size(); ++j) {
+                Connection& other = *this->connections[j];
+                if (other.data.is_in_channel(target))
+                    other.send_message(CMD_MODE(connection.data.nickname, target, command.arguments[1]));
+            }
+            return;
+        }
+
         return;
     }
 

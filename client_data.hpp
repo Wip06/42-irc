@@ -10,6 +10,7 @@ struct ChannelInfo {
     bool is_invite_only;
     int user_limit;
     std::string key;
+    std::vector<std::string> invited_users;
 };
 
 class ClientData {
@@ -22,7 +23,7 @@ class ClientData {
     bool is_operator;
 
     std::vector<bool> operator_flags;
-    std::vector<Rc<ChannelInfo> > channels;
+    std::vector<Rc<ChannelInfo>> channels;
 
     bool is_registered() const;
     void join_channel(const Rc<ChannelInfo>& channel, bool is_operator);
