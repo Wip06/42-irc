@@ -9,6 +9,7 @@
 #define CMD_CAP_LS() SERVER_PREFIX + " CAP * LS :"
 #define CMD_JOIN(nickname, channel) std::string(":") + nickname + " JOIN " + channel
 #define CMD_PRIVMSG(sender, target, message) std::string(":") + sender + " PRIVMSG " + target + " :" + message
+#define CMD_MODE(sender, target, mode) std::string(":") + sender + " MODE " + target + " " + mode
 
 #define RPL_WELCOME(nickname) SERVER_PREFIX + " 001 " + nickname + " :Welcome to the IRC Network " + nickname + "!"
 
@@ -38,6 +39,11 @@
 #define ERR_ALREADYREGISTRED() SERVER_PREFIX + " 462 :You may not register"
 #define ERR_PASSWDMISMATCH() SERVER_PREFIX + " 464 :Password incorrect"
 #define ERR_UNKNOWNCOMMAND(command) SERVER_PREFIX + " 421 " + command + " :Unknown command"
+
+#define ERR_USERNOTINCHANNEL(nickname, channel)                                                                        \
+    SERVER_PREFIX + " 441 " + nickname + " " + channel + " :They aren't on that channel"
+#define ERR_NOTONCHANNEL(channel) SERVER_PREFIX + " 442 " + channel + " :You're not on that channel"
+#define ERR_CHANOPRIVSNEEDED(channel) SERVER_PREFIX + " 482 " + channel + " :You're not channel operator"
 
 IrcServer::IrcServer(std::string password) { this->password = password; }
 
@@ -177,8 +183,9 @@ void IrcServer::on_client_message(Connection& connection, std::string& message) 
             std::string channel_name = channels[i];
             std::string key = (i < keys.size()) ? keys[i] : "";
             (void)key; // TODO: handle channel keys
-            Rc<ChannelInfo> channel = get_or_create_channel(channel_name, connection.data.nickname);
-            connection.data.join_channel(channel);
+            bool created = false;
+            Rc<ChannelInfo> channel = get_or_create_channel(channel_name, created);
+            connection.data.join_channel(channel, created);
             for (size_t j = 0; j < this->connections.size(); ++j) {
                 Connection& other = *this->connections[j];
                 if (other.data.is_in_channel(channel_name))
@@ -265,35 +272,93 @@ void IrcServer::on_client_message(Connection& connection, std::string& message) 
         }
         std::string target = command.arguments[0];
 
-        if (is_channel_name(target)) {
-            if (!connection.data.is_in_channel(target)) {
-                connection.send_message(ERR_NOSUCHCHANNEL(target));
+        if (!is_channel_name(target)) {
+            connection.send_message(ERR_NOSUCHCHANNEL(target));
+            return;
+        }
+
+        if (!connection.data.is_in_channel(target)) {
+            connection.send_message(ERR_NOTONCHANNEL(target));
+            return;
+        }
+
+        if (!connection.data.is_channel_operator(target)) {
+            connection.send_message(ERR_CHANOPRIVSNEEDED(target));
+            return;
+        }
+
+        if (command.arguments.size() < 2) {
+            connection.send_message(ERR_NEEDMOREPARAMS("MODE"));
+            return;
+        }
+
+        if (command.arguments[1] == "+o" || command.arguments[1] == "-o") {
+            if (command.arguments.size() < 3) {
+                connection.send_message(ERR_NEEDMOREPARAMS("MODE"));
                 return;
             }
+            std::string nick_to_op = command.arguments[2];
+
+            // Find the target connection
+            Connection* target_connection = NULL;
+            for (size_t i = 0; i < this->connections.size(); ++i) {
+                Connection& other = *this->connections[i];
+                if (other.data.nickname == nick_to_op) {
+                    target_connection = &other;
+                    break;
+                }
+            }
+            if (!target_connection) {
+                connection.send_message(ERR_NOSUCHNICK(nick_to_op));
+                return;
+            }
+
+            // Check if the target is in the channel
+            if (!target_connection->data.is_in_channel(target)) {
+                connection.send_message(ERR_USERNOTINCHANNEL(nick_to_op, target));
+                return;
+            }
+
+            bool created = false;
+            Rc<ChannelInfo> channel_info = this->get_or_create_channel(target, created);
+            if (command.arguments[1] == "+o") {
+                target_connection->data.set_channel_operator(target, true);
+            } else {
+                target_connection->data.set_channel_operator(target, false);
+            }
+
+            // Notify all channel members about the mode change
+            for (size_t j = 0; j < this->connections.size(); ++j) {
+                Connection& other = *this->connections[j];
+                if (other.data.is_in_channel(target))
+                    other.send_message(
+                        CMD_MODE(connection.data.nickname, target, command.arguments[1] + " " + nick_to_op));
+            }
         }
+        return;
     }
 
     // Unknown command
     connection.send_message(ERR_UNKNOWNCOMMAND(command.name));
 }
 
-Rc<ChannelInfo> IrcServer::get_or_create_channel(const std::string& channel_name, std::string creator) {
+Rc<ChannelInfo> IrcServer::get_or_create_channel(const std::string& channel_name, bool& created) {
     for (size_t i = 0; i < this->connections.size(); ++i) {
         Connection& other = *this->connections[i];
         for (size_t j = 0; j < other.data.channels.size(); ++j) {
             if (other.data.channels[j]->name == channel_name) {
+                created = false;
                 return other.data.channels[j];
             }
         }
     }
     Rc<ChannelInfo> new_channel(new ChannelInfo());
     new_channel->name = channel_name;
-    new_channel->operators = std::vector<std::string>();
-    new_channel->operators.push_back(creator);
     new_channel->is_topic_protected = true;
     new_channel->is_invite_only = false;
     new_channel->user_limit = 10;
     new_channel->key = "";
+    created = true;
     return new_channel;
 }
 

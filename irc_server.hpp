@@ -9,7 +9,7 @@ class IrcServer : public Network {
 
     void on_client_message(Connection& connection, std::string& message);
 
-    Rc<ChannelInfo> get_or_create_channel(const std::string& channel_name, std::string creator);
+    Rc<ChannelInfo> get_or_create_channel(const std::string& channel_name, bool& created);
 
     void send_namereply(Connection& connection, const std::string& channel);
 
