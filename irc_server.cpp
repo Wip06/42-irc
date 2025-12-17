@@ -1,5 +1,6 @@
 #include "irc_server.hpp"
 #include "client_data.hpp"
+#include "colors.hpp"
 #include <algorithm>
 #include <iostream>
 #include <vector>
@@ -55,9 +56,24 @@
 IrcServer::IrcServer(std::string password) { this->password = password; }
 
 void IrcServer::on_client_message(Connection& connection, std::string& message) {
-    // Parse the command
-    Command command(message);
+    try {
+        // Parse the command
+        Command command(message);
 
+        // Delegate to command handler
+        try {
+            on_client_command(connection, command);
+        } catch (const std::exception& e) {
+            connection.send_message(e.what());
+        }
+    } catch (...) {
+        // Invalid command format
+        std::cout << connection << " received invalid command: " << COLOR_RED << message << COLOR_RESET << std::endl;
+        return;
+    }
+}
+
+void IrcServer::on_client_command(Connection& connection, const Command& command) {
     // Handle CAP command
     if (command.name == "CAP") {
         if (command.arguments.size() >= 1 && command.arguments[0] == "LS")
@@ -67,43 +83,31 @@ void IrcServer::on_client_message(Connection& connection, std::string& message) 
 
     // Handle PASS command
     if (command.name == "PASS") {
-        if (connection.data.is_registered()) {
-            connection.send_message(ERR_ALREADYREGISTRED());
-            return;
-        }
-        if (command.arguments.size() < 1) {
-            connection.send_message(ERR_NEEDMOREPARAMS("PASS"));
-            return;
-        }
+        if (connection.data.is_registered())
+            throw std::runtime_error(ERR_ALREADYREGISTRED());
+        if (command.arguments.size() < 1)
+            throw std::runtime_error(ERR_NEEDMOREPARAMS("PASS"));
         connection.data.password = command.arguments[0];
         return;
     }
 
     // Check password validity for next commands
-    if (connection.data.password != this->password) {
-        connection.send_message(ERR_PASSWDMISMATCH());
-        return;
-    }
+    if (connection.data.password != this->password)
+        throw std::runtime_error(ERR_PASSWDMISMATCH());
 
     // Handle NICK command
     if (command.name == "NICK") {
-        if (connection.data.is_registered()) {
-            connection.send_message(ERR_ALREADYREGISTRED());
-            return;
-        }
-        if (command.arguments.size() < 1) {
-            connection.send_message(ERR_NEEDMOREPARAMS("NICK"));
-            return;
-        }
+        if (connection.data.is_registered())
+            throw std::runtime_error(ERR_ALREADYREGISTRED());
+        if (command.arguments.size() < 1)
+            throw std::runtime_error(ERR_NEEDMOREPARAMS("NICK"));
         std::string nickname = command.arguments[0];
 
         // Check for nickname uniqueness
         for (size_t i = 0; i < this->connections.size(); ++i) {
             Connection& other = *this->connections[i];
-            if (other.fd != connection.fd && other.data.nickname == nickname) {
-                connection.send_message(ERR_NICKNAMEINUSE(nickname));
-                return;
-            }
+            if (other.fd != connection.fd && other.data.nickname == nickname)
+                throw std::runtime_error(ERR_NICKNAMEINUSE(nickname));
         }
 
         // Store the nickname
@@ -118,14 +122,10 @@ void IrcServer::on_client_message(Connection& connection, std::string& message) 
 
     // Handle USER command
     if (command.name == "USER") {
-        if (connection.data.is_registered()) {
-            connection.send_message(ERR_ALREADYREGISTRED());
-            return;
-        }
-        if (command.arguments.size() < 4) {
-            connection.send_message(ERR_NEEDMOREPARAMS("USER"));
-            return;
-        }
+        if (connection.data.is_registered())
+            throw std::runtime_error(ERR_ALREADYREGISTRED());
+        if (command.arguments.size() < 4)
+            throw std::runtime_error(ERR_NEEDMOREPARAMS("USER"));
         connection.data.username = command.arguments[0];
         connection.data.realname = command.arguments[3];
 
@@ -137,15 +137,13 @@ void IrcServer::on_client_message(Connection& connection, std::string& message) 
     }
 
     // Don't allow other commands until registration is complete
-    if (!connection.data.is_registered()) {
-        connection.send_message(ERR_NOTREGISTERED());
-        return;
-    }
+    if (!connection.data.is_registered())
+        throw std::runtime_error(ERR_NOTREGISTERED());
 
     // Handle OPER command
     if (command.name == "OPER") {
         if (command.arguments.size() < 2) {
-            connection.send_message(ERR_NEEDMOREPARAMS("OPER"));
+            throw std::runtime_error(ERR_NEEDMOREPARAMS("OPER"));
             return;
         }
         std::string username = command.arguments[0];
@@ -153,10 +151,8 @@ void IrcServer::on_client_message(Connection& connection, std::string& message) 
 
         // Validate operator credentials (we don't have config so it is
         // hardcoded here)
-        if (username != "admin" || password != "adminpass") {
-            connection.send_message(ERR_PASSWDMISMATCH());
-            return;
-        }
+        if (username != "admin" || password != "adminpass")
+            throw std::runtime_error(ERR_PASSWDMISMATCH());
 
         // Grant operator status
         connection.data.is_operator = true;
@@ -166,28 +162,20 @@ void IrcServer::on_client_message(Connection& connection, std::string& message) 
 
     // Handle INVITE command
     if (command.name == "INVITE") {
-        if (command.arguments.size() < 2) {
-            connection.send_message(ERR_NEEDMOREPARAMS("INVITE"));
-            return;
-        }
+        if (command.arguments.size() < 2)
+            throw std::runtime_error(ERR_NEEDMOREPARAMS("INVITE"));
 
         std::string target_nick = command.arguments[0];
         std::string channel_name = command.arguments[1];
 
-        if (!is_channel_name(channel_name)) {
-            connection.send_message(ERR_NOSUCHCHANNEL(channel_name));
-            return;
-        }
+        if (!is_channel_name(channel_name))
+            throw std::runtime_error(ERR_NOSUCHCHANNEL(channel_name));
 
-        if (!connection.data.is_in_channel(channel_name)) {
-            connection.send_message(ERR_NOTONCHANNEL(channel_name));
-            return;
-        }
+        if (!connection.data.is_in_channel(channel_name))
+            throw std::runtime_error(ERR_NOTONCHANNEL(channel_name));
 
-        if (!connection.data.is_channel_operator(channel_name) && !connection.data.is_operator) {
-            connection.send_message(ERR_CHANOPRIVSNEEDED(channel_name));
-            return;
-        }
+        if (!connection.data.is_channel_operator(channel_name) && !connection.data.is_operator)
+            throw std::runtime_error(ERR_CHANOPRIVSNEEDED(channel_name));
 
         Connection* target_connection = NULL;
         for (size_t i = 0; i < this->connections.size(); ++i) {
@@ -198,15 +186,11 @@ void IrcServer::on_client_message(Connection& connection, std::string& message) 
             }
         }
 
-        if (!target_connection) {
-            connection.send_message(ERR_NOSUCHNICK(target_nick));
-            return;
-        }
+        if (!target_connection)
+            throw std::runtime_error(ERR_NOSUCHNICK(target_nick));
 
-        if (target_connection->data.is_in_channel(channel_name)) {
-            connection.send_message(ERR_USERONCHANNEL(target_nick, channel_name));
-            return;
-        }
+        if (target_connection->data.is_in_channel(channel_name))
+            throw std::runtime_error(ERR_USERONCHANNEL(target_nick, channel_name));
 
         bool created = false;
         Rc<ChannelInfo> channel = get_or_create_channel(channel_name, created);
@@ -222,18 +206,14 @@ void IrcServer::on_client_message(Connection& connection, std::string& message) 
 
     // Handle JOIN command
     if (command.name == "JOIN") {
-        if (command.arguments.size() < 1) {
-            connection.send_message(ERR_NEEDMOREPARAMS("JOIN"));
-            return;
-        }
+        if (command.arguments.size() < 1)
+            throw std::runtime_error(ERR_NEEDMOREPARAMS("JOIN"));
 
         // Parse channel names
         std::vector<std::string> channels = split_string(command.arguments[0], ',');
         for (size_t i = 0; i < channels.size(); ++i) {
-            if (!is_channel_name(channels[i])) {
-                connection.send_message(ERR_NOSUCHCHANNEL(channels[i]));
-                return;
-            }
+            if (!is_channel_name(channels[i]))
+                throw std::runtime_error(ERR_NOSUCHCHANNEL(channels[i]));
         }
 
         // Parse keys if provided
@@ -252,10 +232,8 @@ void IrcServer::on_client_message(Connection& connection, std::string& message) 
             if (!created && channel->is_invite_only && !connection.data.is_operator) {
                 bool invited = std::find(channel->invited_users.begin(), channel->invited_users.end(),
                                          connection.data.nickname) != channel->invited_users.end();
-                if (!invited) {
-                    connection.send_message(ERR_INVITEONLYCHAN(channel_name));
-                    continue;
-                }
+                if (!invited)
+                    throw std::runtime_error(ERR_INVITEONLYCHAN(channel_name));
             }
             connection.data.join_channel(channel, created);
             if (!channel->invited_users.empty()) {
@@ -279,10 +257,8 @@ void IrcServer::on_client_message(Connection& connection, std::string& message) 
 
     // Handle PRIVMSG command
     if (command.name == "PRIVMSG") {
-        if (command.arguments.size() < 2) {
-            connection.send_message(ERR_NEEDMOREPARAMS("PRIVMSG"));
-            return;
-        }
+        if (command.arguments.size() < 2)
+            throw std::runtime_error(ERR_NEEDMOREPARAMS("PRIVMSG"));
         std::vector<std::string> targets = split_string(command.arguments[0], ',');
         std::string msg = command.arguments[1];
 
@@ -290,10 +266,8 @@ void IrcServer::on_client_message(Connection& connection, std::string& message) 
         for (size_t i = 0; i < targets.size(); ++i) {
             std::string target = targets[i];
             if (is_channel_name(target)) {
-                if (!connection.data.is_in_channel(target)) {
-                    connection.send_message(ERR_CANNOTSENDTOCHAN(target));
-                    continue;
-                }
+                if (!connection.data.is_in_channel(target))
+                    throw std::runtime_error(ERR_CANNOTSENDTOCHAN(target));
                 for (size_t j = 0; j < this->connections.size(); ++j) {
                     Connection& other = *this->connections[j];
                     if (other.fd != connection.fd && other.data.is_in_channel(target))
@@ -310,9 +284,8 @@ void IrcServer::on_client_message(Connection& connection, std::string& message) 
                         break;
                     }
                 }
-                if (!found) {
-                    connection.send_message(ERR_NOSUCHNICK(target));
-                }
+                if (!found)
+                    throw std::runtime_error(ERR_NOSUCHNICK(target));
             }
         }
         return;
@@ -320,10 +293,8 @@ void IrcServer::on_client_message(Connection& connection, std::string& message) 
 
     // Handle WHO command
     if (command.name == "WHO") {
-        if (command.arguments.size() < 1) {
-            connection.send_message(ERR_NEEDMOREPARAMS("WHO"));
-            return;
-        }
+        if (command.arguments.size() < 1)
+            throw std::runtime_error(ERR_NEEDMOREPARAMS("WHO"));
         std::string target = command.arguments[0];
 
         // List users in the target channel
@@ -344,37 +315,25 @@ void IrcServer::on_client_message(Connection& connection, std::string& message) 
 
     // Handle MODE command
     if (command.name == "MODE") {
-        if (command.arguments.size() < 1) {
-            connection.send_message(ERR_NEEDMOREPARAMS("MODE"));
-            return;
-        }
+        if (command.arguments.size() < 1)
+            throw std::runtime_error(ERR_NEEDMOREPARAMS("MODE"));
         std::string target = command.arguments[0];
 
-        if (!is_channel_name(target)) {
-            connection.send_message(ERR_NOSUCHCHANNEL(target));
-            return;
-        }
+        if (!is_channel_name(target))
+            throw std::runtime_error(ERR_NOSUCHCHANNEL(target));
 
-        if (!connection.data.is_in_channel(target)) {
-            connection.send_message(ERR_NOTONCHANNEL(target));
-            return;
-        }
+        if (!connection.data.is_in_channel(target))
+            throw std::runtime_error(ERR_NOTONCHANNEL(target));
 
-        if (!connection.data.is_channel_operator(target)) {
-            connection.send_message(ERR_CHANOPRIVSNEEDED(target));
-            return;
-        }
+        if (!connection.data.is_channel_operator(target))
+            throw std::runtime_error(ERR_CHANOPRIVSNEEDED(target));
 
-        if (command.arguments.size() < 2) {
-            connection.send_message(ERR_NEEDMOREPARAMS("MODE"));
-            return;
-        }
+        if (command.arguments.size() < 2)
+            throw std::runtime_error(ERR_NEEDMOREPARAMS("MODE"));
 
         if (command.arguments[1] == "+o" || command.arguments[1] == "-o") {
-            if (command.arguments.size() < 3) {
-                connection.send_message(ERR_NEEDMOREPARAMS("MODE"));
-                return;
-            }
+            if (command.arguments.size() < 3)
+                throw std::runtime_error(ERR_NEEDMOREPARAMS("MODE"));
             std::string nick_to_op = command.arguments[2];
 
             // Find the target connection
@@ -386,16 +345,12 @@ void IrcServer::on_client_message(Connection& connection, std::string& message) 
                     break;
                 }
             }
-            if (!target_connection) {
-                connection.send_message(ERR_NOSUCHNICK(nick_to_op));
-                return;
-            }
+            if (!target_connection)
+                throw std::runtime_error(ERR_NOSUCHNICK(nick_to_op));
 
             // Check if the target is in the channel
-            if (!target_connection->data.is_in_channel(target)) {
-                connection.send_message(ERR_USERNOTINCHANNEL(nick_to_op, target));
-                return;
-            }
+            if (!target_connection->data.is_in_channel(target))
+                throw std::runtime_error(ERR_USERNOTINCHANNEL(nick_to_op, target));
 
             bool created = false;
             Rc<ChannelInfo> channel_info = this->get_or_create_channel(target, created);
@@ -416,10 +371,8 @@ void IrcServer::on_client_message(Connection& connection, std::string& message) 
         }
 
         if (command.arguments[1] == "+i" || command.arguments[1] == "-i") {
-            if (command.arguments.size() != 2) {
-                connection.send_message(ERR_NEEDMOREPARAMS("MODE"));
-                return;
-            }
+            if (command.arguments.size() != 2)
+                throw std::runtime_error(ERR_NEEDMOREPARAMS("MODE"));
 
             // Update channel invite-only mode
             bool created = false;
@@ -443,7 +396,7 @@ void IrcServer::on_client_message(Connection& connection, std::string& message) 
     }
 
     // Unknown command
-    connection.send_message(ERR_UNKNOWNCOMMAND(command.name));
+    throw std::runtime_error(ERR_UNKNOWNCOMMAND(command.name));
 }
 
 Rc<ChannelInfo> IrcServer::get_or_create_channel(const std::string& channel_name, bool& created) {
