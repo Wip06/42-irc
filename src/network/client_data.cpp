@@ -2,7 +2,7 @@
 #include "rc.hpp"
 
 ClientData::ClientData()
-    : password(""), nickname(""), username(""), realname(""), is_operator(false), operator_flags(std::vector<bool>()),
+    : password(""), nickname(""), username(""), realname(""), quit_message(""), is_operator(false), operator_flags(std::vector<bool>()),
       channels(std::vector<Rc<ChannelInfo> >()) {}
 
 bool ClientData::is_registered() const { return !nickname.empty() && !username.empty() && !realname.empty(); }

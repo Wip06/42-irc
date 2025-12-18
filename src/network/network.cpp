@@ -11,6 +11,13 @@ void Connection::send_message(std::string message) {
     this->message_queue.push(message + "\n\r");
 }
 
+void Connection::disconnect() {
+    if (this->fd != INVALID_FD) {
+        close_connection(this->fd);
+        this->fd = INVALID_FD;
+    }
+}
+
 std::ostream& operator<<(std::ostream& os, const Connection& connection) {
     os << COLOR_CYAN << "Connection(fd=" << COLOR_GREEN << connection.fd << COLOR_CYAN;
     if (!connection.data.nickname.empty())
@@ -88,6 +95,7 @@ void Network::run(unsigned short port) {
         for (size_t i = 0; i < this->connections.size(); ++i) {
             if (this->connections[i]->fd != INVALID_FD)
                 continue;
+            this->on_client_disconnect(*this->connections[i]);
             delete this->connections[i];
             this->connections.erase(this->connections.begin() + i--);
         }
@@ -98,6 +106,7 @@ void Network::run(unsigned short port) {
         Connection* connection = this->connections.back();
         std::cout << *connection << " disconnected" << std::endl;
         close_connection(connection->fd);
+        this->on_client_disconnect(*connection);
         delete connection;
         this->connections.pop_back();
     }

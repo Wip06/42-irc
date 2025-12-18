@@ -20,7 +20,8 @@ class ClientData {
     std::string nickname;
     std::string username;
     std::string realname;
-
+    std::string quit_message;
+    
     bool is_operator;
 
     std::vector<bool> operator_flags;

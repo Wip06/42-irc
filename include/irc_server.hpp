@@ -12,12 +12,14 @@ class IrcServer : public Network {
 
     void on_client_message(Connection& connection, std::string& message);
     void on_client_command(Connection& connection, const Command& command);
+    void on_client_disconnect(Connection& connection);
 
     // Command handlers for authentication and registration
     void handle_cap(Connection& connection, const Command& command);
     void handle_pass(Connection& connection, const Command& command);
     void handle_nick(Connection& connection, const Command& command);
     void handle_user(Connection& connection, const Command& command);
+    void handle_quit(Connection& connection, const Command& command);
     void send_welcome_if_registered(Connection& connection);
 
     // Command handlers for channel

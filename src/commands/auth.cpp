@@ -53,3 +53,10 @@ void IrcServer::send_welcome_if_registered(Connection& connection) {
     if (connection.data.is_registered())
         connection.send_message(RPL_WELCOME(connection.data.nickname));
 }
+
+void IrcServer::handle_quit(Connection& connection, const Command& command) {
+    if (command.arguments.size() >= 1) {
+        connection.data.quit_message = command.arguments[0];
+    }
+    connection.disconnect();
+}

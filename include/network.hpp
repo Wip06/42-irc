@@ -45,6 +45,7 @@ class Connection {
     ClientData data;
 
     void send_message(std::string message);
+    void disconnect();
 };
 
 std::ostream& operator<<(std::ostream& os, const Connection& connection);
@@ -66,6 +67,7 @@ class Network {
     void request_stop();
 
     virtual void on_client_message(Connection& connection, std::string& message) = 0;
+    virtual void on_client_disconnect(Connection& connection) = 0;
 };
 
 void set_non_blocking(FileDescriptor fd);

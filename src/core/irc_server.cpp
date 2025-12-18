@@ -82,8 +82,22 @@ void IrcServer::on_client_command(Connection& connection, const Command& command
         handle_topic(connection, command);
     } else if (command.name == "PART") {
         handle_part(connection, command);
+    } else if (command.name == "QUIT") {
+        handle_quit(connection, command);
     } else {
         throw std::runtime_error(ERR_UNKNOWNCOMMAND(command.name));
+    }
+}
+
+void IrcServer::on_client_disconnect(Connection& connection) {
+    for (size_t i = 0; i < this->connections.size(); ++i) {
+        Connection& other = *this->connections[i];
+        if (connection.fd == other.fd)
+            continue;
+        if (connection.data.quit_message.empty())
+            other.send_message(std::string(":") + connection.data.nickname + " QUIT :Client Quit");
+        else
+            other.send_message(std::string(":") + connection.data.nickname + " QUIT :" + connection.data.quit_message );
     }
 }
 
