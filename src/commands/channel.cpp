@@ -227,15 +227,10 @@ void IrcServer::handle_mode(Connection& connection, const Command& command) {
             channel_info->key = new_key;
             broadcast_to_channel(target, CMD_MODE(connection.data.nickname, target, mode + " " + new_key));
         } else {
-            if (command.arguments.size() < 3)
+            if (command.arguments.size() != 2)
                 throw std::runtime_error(ERR_NEEDMOREPARAMS("MODE"));
-
-            std::string provided_key = command.arguments[2];
-            if (channel_info->key != provided_key)
-                throw std::runtime_error(ERR_BADCHANNELKEY(target));
-
             channel_info->key = "";
-            broadcast_to_channel(target, CMD_MODE(connection.data.nickname, target, mode + " " + provided_key));
+            broadcast_to_channel(target, CMD_MODE(connection.data.nickname, target, mode));
         }
         return;
     }
