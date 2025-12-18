@@ -23,6 +23,10 @@
     SERVER_PREFIX + " 441 " + nickname + " " + channel + " :They aren't on that channel"
 #define ERR_USERONCHANNEL(nickname, channel)                                                                           \
     SERVER_PREFIX + " 443 " + nickname + " " + channel + " :is already on channel"
+#define ERR_BADCHANNELKEY(channel) SERVER_PREFIX + " 475 " + channel + " :Cannot join channel (+k)"
+#define ERR_CHANNELISFULL(channel) SERVER_PREFIX + " 471 " + channel + " :Cannot join channel (+l)"
+#define ERR_UNKNOWNMODE(mode) SERVER_PREFIX + " 472 " + mode + " :is unknown mode char to me"
+#define ERR_KEYSET(channel) SERVER_PREFIX + " 467 " + channel + " :Channel key already set"
 
 void IrcServer::handle_invite(Connection& connection, const Command& command) {
     if (command.arguments.size() < 2)
@@ -76,10 +80,24 @@ void IrcServer::handle_join(Connection& connection, const Command& command) {
     for (size_t i = 0; i < channels.size(); ++i) {
         std::string channel_name = channels[i];
         std::string key = (i < keys.size()) ? keys[i] : "";
-        (void)key; // TODO: handle channel keys
 
         bool created = false;
         Rc<ChannelInfo> channel = get_or_create_channel(channel_name, created);
+
+        // Check channel key
+        if (!created && !channel->key.empty() && channel->key != key)
+            throw std::runtime_error(ERR_BADCHANNELKEY(channel_name));
+
+        // Check user limit
+        if (!created && channel->user_limit > 0) {
+            int user_count = 0;
+            for (size_t j = 0; j < this->connections.size(); ++j) {
+                if (this->connections[j]->data.is_in_channel(channel_name))
+                    user_count++;
+            }
+            if (user_count >= channel->user_limit)
+                throw std::runtime_error(ERR_CHANNELISFULL(channel_name));
+        }
 
         // Check invite-only permission
         if (!created && channel->is_invite_only && !connection.data.is_operator) {
@@ -175,4 +193,71 @@ void IrcServer::handle_mode(Connection& connection, const Command& command) {
         broadcast_to_channel(target, CMD_MODE(connection.data.nickname, target, mode));
         return;
     }
+
+    // Handle topic protection mode (+t / -t)
+    if (mode == "+t" || mode == "-t") {
+        if (command.arguments.size() != 2)
+            throw std::runtime_error(ERR_NEEDMOREPARAMS("MODE"));
+
+        bool created = false;
+        Rc<ChannelInfo> channel_info = get_or_create_channel(target, created);
+        channel_info->is_topic_protected = (mode == "+t");
+
+        broadcast_to_channel(target, CMD_MODE(connection.data.nickname, target, mode));
+        return;
+    }
+
+    // Handle channel key mode (+k / -k)
+    if (mode == "+k" || mode == "-k") {
+        bool created = false;
+        Rc<ChannelInfo> channel_info = get_or_create_channel(target, created);
+
+        if (mode == "+k") {
+            if (command.arguments.size() < 3)
+                throw std::runtime_error(ERR_NEEDMOREPARAMS("MODE"));
+            if (!channel_info->key.empty())
+                throw std::runtime_error(ERR_KEYSET(target));
+
+            std::string new_key = command.arguments[2];
+            channel_info->key = new_key;
+            broadcast_to_channel(target, CMD_MODE(connection.data.nickname, target, mode + " " + new_key));
+        } else {
+            if (command.arguments.size() < 3)
+                throw std::runtime_error(ERR_NEEDMOREPARAMS("MODE"));
+
+            std::string provided_key = command.arguments[2];
+            if (channel_info->key != provided_key)
+                throw std::runtime_error(ERR_BADCHANNELKEY(target));
+
+            channel_info->key = "";
+            broadcast_to_channel(target, CMD_MODE(connection.data.nickname, target, mode + " " + provided_key));
+        }
+        return;
+    }
+
+    // Handle user limit mode (+l / -l)
+    if (mode == "+l" || mode == "-l") {
+        bool created = false;
+        Rc<ChannelInfo> channel_info = get_or_create_channel(target, created);
+
+        if (mode == "+l") {
+            if (command.arguments.size() < 3)
+                throw std::runtime_error(ERR_NEEDMOREPARAMS("MODE"));
+
+            std::string limit_str = command.arguments[2];
+            int limit = atoi(limit_str.c_str());
+            if (limit <= 0)
+                throw std::runtime_error(ERR_NEEDMOREPARAMS("MODE"));
+
+            channel_info->user_limit = limit;
+            broadcast_to_channel(target, CMD_MODE(connection.data.nickname, target, mode + " " + limit_str));
+        } else {
+            channel_info->user_limit = 0;
+            broadcast_to_channel(target, CMD_MODE(connection.data.nickname, target, mode));
+        }
+        return;
+    }
+
+    // Unknown mode
+    throw std::runtime_error(ERR_UNKNOWNMODE(mode));
 }
