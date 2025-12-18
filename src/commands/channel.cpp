@@ -5,6 +5,7 @@
 #define CMD_MODE(sender, target, mode) std::string(":") + sender + " MODE " + target + " " + mode
 #define CMD_INVITE(sender, target, channel) std::string(":") + sender + " INVITE " + target + " " + channel
 #define CMD_TOPIC(sender, channel, topic) std::string(":") + sender + " TOPIC " + channel + " :" + topic
+#define CMD_PART(nickname, channel) std::string(":") + nickname + " PART " + channel
 
 #define RPL_TOPIC(sender, channel, topic) SERVER_PREFIX + " 332 " + sender + " " + channel + " :" + topic
 #define RPL_NOTOPIC(sender, channel) SERVER_PREFIX + " 331 " + sender + " " + channel + " :No topic is set"
@@ -295,4 +296,27 @@ void IrcServer::handle_topic(Connection& connection, const Command& command) {
     channel->topic = new_topic;
 
     broadcast_to_channel(channel_name, CMD_TOPIC(connection.data.nickname, channel_name, new_topic));
+}
+
+void IrcServer::handle_part(Connection& connection, const Command& command) {
+    if (command.arguments.size() < 1)
+        throw std::runtime_error(ERR_NEEDMOREPARAMS("PART"));
+
+    std::vector<std::string> channels = split_string(command.arguments[0], ',');
+
+    for (size_t i = 0; i < channels.size(); ++i) {
+        std::string channel_name = channels[i];
+
+        if (!is_channel_name(channel_name))
+            throw std::runtime_error(ERR_NOSUCHCHANNEL(channel_name));
+        if (!connection.data.is_in_channel(channel_name))
+            throw std::runtime_error(ERR_NOTONCHANNEL(channel_name));
+
+        connection.data.leave_channel(channel_name);
+        if (command.arguments.size() >= 2) {
+            std::string part_message = command.arguments[1];
+            broadcast_to_channel(channel_name, CMD_PART(connection.data.nickname, channel_name + " :" + part_message));
+        } else
+            broadcast_to_channel(channel_name, CMD_PART(connection.data.nickname, channel_name));
+    }
 }

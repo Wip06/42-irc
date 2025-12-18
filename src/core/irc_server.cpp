@@ -80,6 +80,8 @@ void IrcServer::on_client_command(Connection& connection, const Command& command
         handle_mode(connection, command);
     } else if (command.name == "TOPIC") {
         handle_topic(connection, command);
+    } else if (command.name == "PART") {
+        handle_part(connection, command);
     } else {
         throw std::runtime_error(ERR_UNKNOWNCOMMAND(command.name));
     }

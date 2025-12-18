@@ -26,7 +26,8 @@ class IrcServer : public Network {
     void handle_who(Connection& connection, const Command& command);
     void handle_mode(Connection& connection, const Command& command);
     void handle_topic(Connection& connection, const Command& command);
-
+    void handle_part(Connection& connection, const Command& command);
+    
     // Command handlers for messaging
     void handle_privmsg(Connection& connection, const Command& command);
     void handle_notice(Connection& connection, const Command& command);
