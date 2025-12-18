@@ -72,6 +72,8 @@ void IrcServer::on_client_command(Connection& connection, const Command& command
         handle_join(connection, command);
     } else if (command.name == "PRIVMSG") {
         handle_privmsg(connection, command);
+    } else if (command.name == "NOTICE") {
+        handle_notice(connection, command);
     } else if (command.name == "WHO") {
         handle_who(connection, command);
     } else if (command.name == "MODE") {

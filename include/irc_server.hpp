@@ -29,6 +29,7 @@ class IrcServer : public Network {
 
     // Command handlers for messaging
     void handle_privmsg(Connection& connection, const Command& command);
+    void handle_notice(Connection& connection, const Command& command);
 
     // Helper functions
     Connection* find_connection_by_nickname(const std::string& nickname);
