@@ -1,18 +1,21 @@
-SRCS = main.cpp network.cpp irc_server.cpp client_data.cpp parsing.cpp
+SRCS = src/main.cpp \
+	   src/network/network.cpp src/network/client_data.cpp src/network/parsing.cpp \
+	   src/core/irc_server.cpp src/core/irc_utils.cpp \
+	   src/commands/auth.cpp src/commands/channel.cpp src/commands/message.cpp
 
 ifdef MAKEDIR:
 !ifdef MAKEDIR
 
 # ========= MAKEFILE FOR WINDOWS ========= #
 
-FLAGS = /W3 /WX /std:c++14 /EHsc
+FLAGS = /W3 /WX /std:c++14 /EHsc /I include
 OBJS = $(SRCS:.cpp=.obj)
 NAME = ircserv.exe
 
 all: $(NAME)
 
 .cpp.obj:
-	cl $(FLAGS) /c $<
+	cl $(FLAGS) /c $< /Fo$@
 
 $(NAME): $(OBJS)
 	cl $(FLAGS) $(OBJS) /Fe$(NAME)
@@ -37,7 +40,7 @@ else
 
 # ========= MAKEFILE FOR UNIX ========= #
 
-FLAGS = -Wall -Wextra -Werror -std=c++98
+FLAGS = -Wall -Wextra -Werror -std=c++98 -I include
 OBJS = $(SRCS:.cpp=.o)
 NAME = ircserv
 
