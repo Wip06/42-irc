@@ -49,21 +49,6 @@ void IrcServer::handle_user(Connection& connection, const Command& command) {
     send_welcome_if_registered(connection);
 }
 
-void IrcServer::handle_oper(Connection& connection, const Command& command) {
-    if (command.arguments.size() < 2)
-        throw std::runtime_error(ERR_NEEDMOREPARAMS("OPER"));
-
-    std::string username = command.arguments[0];
-    std::string password = command.arguments[1];
-
-    // Validate operator credentials (hardcoded as we don't have config)
-    if (username != "admin" || password != "adminpass")
-        throw std::runtime_error(ERR_PASSWDMISMATCH());
-
-    connection.data.is_operator = true;
-    connection.send_message(RPL_YOUREOPER());
-}
-
 void IrcServer::send_welcome_if_registered(Connection& connection) {
     if (connection.data.is_registered())
         connection.send_message(RPL_WELCOME(connection.data.nickname));

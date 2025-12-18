@@ -66,9 +66,7 @@ void IrcServer::on_client_command(Connection& connection, const Command& command
         throw std::runtime_error(ERR_NOTREGISTERED());
 
     // Dispatch to appropriate command handler
-    if (command.name == "OPER") {
-        handle_oper(connection, command);
-    } else if (command.name == "INVITE") {
+    if (command.name == "INVITE") {
         handle_invite(connection, command);
     } else if (command.name == "JOIN") {
         handle_join(connection, command);

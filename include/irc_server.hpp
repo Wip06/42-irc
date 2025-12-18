@@ -18,7 +18,6 @@ class IrcServer : public Network {
     void handle_pass(Connection& connection, const Command& command);
     void handle_nick(Connection& connection, const Command& command);
     void handle_user(Connection& connection, const Command& command);
-    void handle_oper(Connection& connection, const Command& command);
     void send_welcome_if_registered(Connection& connection);
 
     // Command handlers for channel
