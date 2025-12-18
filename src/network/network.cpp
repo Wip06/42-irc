@@ -246,10 +246,7 @@ bool has_events(const PollFileDescriptor& pfd) { return pfd.revents != 0; }
 // Unix-specific implementation
 #ifndef _WIN32
 void set_non_blocking(FileDescriptor fd) {
-    int flags = fcntl(fd, F_GETFL, 0);
-    if (flags == -1)
-        throw std::runtime_error("Failed to get file descriptor flags");
-    if (fcntl(fd, F_SETFL, flags | O_NONBLOCK) == -1)
+    if (fcntl(fd, F_SETFL, O_NONBLOCK) == -1)
         throw std::runtime_error("Failed to set non-blocking mode");
 }
 
