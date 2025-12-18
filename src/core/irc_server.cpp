@@ -1,8 +1,8 @@
 #include "irc_server.hpp"
 #include "client_data.hpp"
 #include "colors.hpp"
-#include <iostream>
 #include <algorithm>
+#include <iostream>
 
 #define SERVER_NAME "pony.irc"
 #define SERVER_PREFIX std::string(":") + SERVER_NAME
@@ -78,6 +78,8 @@ void IrcServer::on_client_command(Connection& connection, const Command& command
         handle_who(connection, command);
     } else if (command.name == "MODE") {
         handle_mode(connection, command);
+    } else if (command.name == "TOPIC") {
+        handle_topic(connection, command);
     } else {
         throw std::runtime_error(ERR_UNKNOWNCOMMAND(command.name));
     }
@@ -95,6 +97,7 @@ Rc<ChannelInfo> IrcServer::get_or_create_channel(const std::string& channel_name
     }
     Rc<ChannelInfo> new_channel(new ChannelInfo());
     new_channel->name = channel_name;
+    new_channel->topic = "";
     new_channel->is_topic_protected = true;
     new_channel->is_invite_only = false;
     new_channel->user_limit = 10;

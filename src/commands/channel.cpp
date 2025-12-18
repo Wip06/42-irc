@@ -4,8 +4,10 @@
 #define CMD_JOIN(nickname, channel) std::string(":") + nickname + " JOIN " + channel
 #define CMD_MODE(sender, target, mode) std::string(":") + sender + " MODE " + target + " " + mode
 #define CMD_INVITE(sender, target, channel) std::string(":") + sender + " INVITE " + target + " " + channel
+#define CMD_TOPIC(sender, channel, topic) std::string(":") + sender + " TOPIC " + channel + " :" + topic
 
-#define RPL_TOPIC(channel, topic) SERVER_PREFIX + " 332 " + channel + " :" + topic
+#define RPL_TOPIC(sender, channel, topic) SERVER_PREFIX + " 332 " + sender + " " + channel + " :" + topic
+#define RPL_NOTOPIC(sender, channel) SERVER_PREFIX + " 331 " + sender + " " + channel + " :No topic is set"
 #define RPL_INVITING(sender, target, channel) SERVER_PREFIX + " 341 " + sender + " " + target + " " + channel
 
 #define RPL_WHOREPLY(sender, channel, username, nickname, realname, flags)                                             \
@@ -118,7 +120,10 @@ void IrcServer::handle_join(Connection& connection, const Command& command) {
         }
 
         broadcast_to_channel(channel_name, CMD_JOIN(connection.data.nickname, channel_name));
-        connection.send_message(RPL_TOPIC(channel_name, "Very good topic")); // TODO: Handle the topic
+        if (!channel->topic.empty())
+            connection.send_message(RPL_TOPIC(connection.data.nickname, channel_name, channel->topic));
+        else
+            connection.send_message(RPL_NOTOPIC(connection.data.nickname, channel_name));
         send_namereply(connection, channel_name);
     }
 }
@@ -260,4 +265,39 @@ void IrcServer::handle_mode(Connection& connection, const Command& command) {
 
     // Unknown mode
     throw std::runtime_error(ERR_UNKNOWNMODE(mode));
+}
+
+void IrcServer::handle_topic(Connection& connection, const Command& command) {
+    if (command.arguments.size() < 1)
+        throw std::runtime_error(ERR_NEEDMOREPARAMS("TOPIC"));
+
+    std::string channel_name = command.arguments[0];
+
+    if (!is_channel_name(channel_name))
+        throw std::runtime_error(ERR_NOSUCHCHANNEL(channel_name));
+    if (!connection.data.is_in_channel(channel_name))
+        throw std::runtime_error(ERR_NOTONCHANNEL(channel_name));
+
+    bool created = false;
+    Rc<ChannelInfo> channel = get_or_create_channel(channel_name, created);
+    (void)created;
+
+    // If only the channel is provided, return current topic or notopic
+    if (command.arguments.size() == 1) {
+        if (!channel->topic.empty())
+            connection.send_message(RPL_TOPIC(connection.data.nickname, channel_name, channel->topic));
+        else
+            connection.send_message(RPL_NOTOPIC(connection.data.nickname, channel_name));
+        return;
+    }
+
+    // Setting a new topic
+    if (channel->is_topic_protected && !connection.data.is_channel_operator(channel_name) &&
+        !connection.data.is_operator)
+        throw std::runtime_error(ERR_CHANOPRIVSNEEDED(channel_name));
+
+    std::string new_topic = command.arguments[1];
+    channel->topic = new_topic;
+
+    broadcast_to_channel(channel_name, CMD_TOPIC(connection.data.nickname, channel_name, new_topic));
 }

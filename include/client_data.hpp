@@ -6,6 +6,7 @@
 
 struct ChannelInfo {
     std::string name;
+    std::string topic;
     bool is_topic_protected;
     bool is_invite_only;
     int user_limit;
