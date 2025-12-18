@@ -6,6 +6,7 @@
 #define CMD_INVITE(sender, target, channel) std::string(":") + sender + " INVITE " + target + " " + channel
 #define CMD_TOPIC(sender, channel, topic) std::string(":") + sender + " TOPIC " + channel + " :" + topic
 #define CMD_PART(nickname, channel) std::string(":") + nickname + " PART " + channel
+#define CMD_KICK(sender, channel, target) std::string(":") + sender + " KICK " + channel + " " + target
 
 #define RPL_TOPIC(sender, channel, topic) SERVER_PREFIX + " 332 " + sender + " " + channel + " :" + topic
 #define RPL_NOTOPIC(sender, channel) SERVER_PREFIX + " 331 " + sender + " " + channel + " :No topic is set"
@@ -318,5 +319,36 @@ void IrcServer::handle_part(Connection& connection, const Command& command) {
             broadcast_to_channel(channel_name, CMD_PART(connection.data.nickname, channel_name + " :" + part_message));
         } else
             broadcast_to_channel(channel_name, CMD_PART(connection.data.nickname, channel_name));
+    }
+}
+
+void IrcServer::handle_kick(Connection& connection, const Command& command) {
+    if (command.arguments.size() < 2)
+        throw std::runtime_error(ERR_NEEDMOREPARAMS("KICK"));
+    std::vector<std::string> channel_name = split_string(command.arguments[0], ',');
+    std::vector<std::string> target_nicks = split_string(command.arguments[1], ',');
+    std::string kick_message = "";
+    if (command.arguments.size() == 3)
+        kick_message = command.arguments[2];
+    for (size_t i = 0; i < channel_name.size(); ++i) {
+        if (!is_channel_name(channel_name[i]))
+            throw std::runtime_error(ERR_NOSUCHCHANNEL(channel_name[i]));
+        if (!connection.data.is_in_channel(channel_name[i]))
+            throw std::runtime_error(ERR_NOTONCHANNEL(channel_name[i]));
+        if (!connection.data.is_channel_operator(channel_name[i]))
+            throw std::runtime_error(ERR_CHANOPRIVSNEEDED(channel_name[i]));
+        for (size_t j = 0; j < target_nicks.size(); j++) {
+            Connection* target_connection = find_connection_by_nickname(target_nicks[j]);
+            if (!target_connection)
+                throw std::runtime_error(ERR_NOSUCHNICK(target_nicks[j]));
+            if (!target_connection->data.is_in_channel(channel_name[i]))
+                throw std::runtime_error(ERR_USERNOTINCHANNEL(target_nicks[j], channel_name[i]));
+            if (kick_message.empty())
+                broadcast_to_channel(channel_name[i],
+                                     CMD_KICK(connection.data.nickname, channel_name[i], target_nicks[j]));
+            else
+                broadcast_to_channel(channel_name[i], CMD_KICK(connection.data.nickname, channel_name[i],
+                                                               target_nicks[j] + " :" + kick_message));
+        }
     }
 }
