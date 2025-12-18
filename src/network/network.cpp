@@ -55,6 +55,8 @@ void Network::run(unsigned short port) {
                 continue;
             if (i == 0) {
                 FileDescriptor connection_fd = accept_connection(this->listener_fd);
+                if (connection_fd == INVALID_FD)
+                    continue;
                 set_non_blocking(connection_fd);
                 this->connections.push_back(new Connection(connection_fd));
                 std::cout << *this->connections.back() << " accepted" << std::endl;
@@ -188,8 +190,12 @@ void close_listener_socket(FileDescriptor listener_fd) {
 
 FileDescriptor accept_connection(FileDescriptor listener_fd) {
     FileDescriptor connection_fd = accept(listener_fd, nullptr, nullptr);
-    if (connection_fd == INVALID_SOCKET)
+    if (connection_fd == INVALID_SOCKET) {
+        int error = WSAGetLastError();
+        if (error == WSAEWOULDBLOCK || error == WSAEINTR)
+            return INVALID_FD;
         throw std::runtime_error("Failed to accept connection");
+    }
     return connection_fd;
 }
 
@@ -283,8 +289,11 @@ void close_listener_socket(FileDescriptor listener_fd) {
 
 FileDescriptor accept_connection(FileDescriptor listener_fd) {
     FileDescriptor connection_fd = accept(listener_fd, NULL, NULL);
-    if (connection_fd < 0)
+    if (connection_fd < 0) {
+        if (errno == EWOULDBLOCK || errno == EAGAIN)
+            return INVALID_FD;
         throw std::runtime_error("Failed to accept connection");
+    }
     return connection_fd;
 }
 
