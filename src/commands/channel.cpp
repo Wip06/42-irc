@@ -27,7 +27,7 @@
     SERVER_PREFIX + " 441 " + nickname + " " + channel + " :They aren't on that channel"
 #define ERR_USERONCHANNEL(nickname, channel)                                                                           \
     SERVER_PREFIX + " 443 " + nickname + " " + channel + " :is already on channel"
-#define ERR_BADCHANNELKEY(channel) SERVER_PREFIX + " 475 " + channel + " :Cannot join channel (+k)"
+#define ERR_BADCHANNELKEY(user, channel) SERVER_PREFIX + " 475 " + user + " " + channel + " :Cannot join channel (+k)"
 #define ERR_CHANNELISFULL(channel) SERVER_PREFIX + " 471 " + channel + " :Cannot join channel (+l)"
 #define ERR_UNKNOWNMODE(mode) SERVER_PREFIX + " 472 " + mode + " :is unknown mode char to me"
 #define ERR_KEYSET(channel) SERVER_PREFIX + " 467 " + channel + " :Channel key already set"
@@ -90,7 +90,7 @@ void IrcServer::handle_join(Connection& connection, const Command& command) {
 
         // Check channel key
         if (!created && !channel->key.empty() && channel->key != key)
-            throw std::runtime_error(ERR_BADCHANNELKEY(channel_name));
+            throw std::runtime_error(ERR_BADCHANNELKEY(connection.data.nickname, channel_name));
 
         // Check user limit
         if (!created && channel->user_limit > 0) {
