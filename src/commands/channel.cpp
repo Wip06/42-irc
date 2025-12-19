@@ -313,12 +313,12 @@ void IrcServer::handle_part(Connection& connection, const Command& command) {
         if (!connection.data.is_in_channel(channel_name))
             throw std::runtime_error(ERR_NOTONCHANNEL(channel_name));
 
-        connection.data.leave_channel(channel_name);
         if (command.arguments.size() >= 2) {
             std::string part_message = command.arguments[1];
             broadcast_to_channel(channel_name, CMD_PART(connection.data.nickname, channel_name + " :" + part_message));
         } else
             broadcast_to_channel(channel_name, CMD_PART(connection.data.nickname, channel_name));
+        connection.data.leave_channel(channel_name);
     }
 }
 
