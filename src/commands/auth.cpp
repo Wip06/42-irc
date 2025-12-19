@@ -29,8 +29,13 @@ void IrcServer::handle_nick(Connection& connection, const Command& command) {
         throw std::runtime_error(ERR_ALREADYREGISTRED());
     if (command.arguments.size() < 1)
         throw std::runtime_error(ERR_NEEDMOREPARAMS("NICK"));
-
     std::string nickname = command.arguments[0];
+    if (nickname.empty())
+        throw std::runtime_error(ERR_NEEDMOREPARAMS("NICK"));
+    for (size_t i = 0; i < nickname.size(); ++i) {
+        if (!is_nickname_char(nickname[i]))
+            throw std::runtime_error(ERR_NEEDMOREPARAMS("NICK"));
+    }
     if (is_nickname_taken(nickname, connection.fd))
         throw std::runtime_error(ERR_NICKNAMEINUSE(nickname));
 

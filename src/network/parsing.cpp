@@ -37,6 +37,11 @@ bool is_channel_name(const std::string& arg) {
     return true;
 }
 
+bool is_nickname_char(char c) {
+    return (std::isalnum(c) || c == '-' || c == '_' || c == '[' || c == ']' || c == '\\' || c == '`' || c == '^' || c == '{' ||
+            c == '}' || c == '|');
+}
+
 Command::Command(std::string message) {
     // Parse prefix if present
     this->prefix = "";
