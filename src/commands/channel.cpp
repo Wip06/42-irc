@@ -20,7 +20,7 @@
 #define ERR_NEEDMOREPARAMS(command) SERVER_PREFIX + " 461 " + command + " :Not enough parameters"
 #define ERR_NOSUCHCHANNEL(channel) SERVER_PREFIX + " 403 " + channel + " :No such channel"
 #define ERR_NOTONCHANNEL(channel) SERVER_PREFIX + " 442 " + channel + " :You're not on that channel"
-#define ERR_INVITEONLYCHAN(channel) SERVER_PREFIX + " 473 " + channel + " :Cannot join channel (+i)"
+#define ERR_INVITEONLYCHAN(nickname, channel) SERVER_PREFIX + " 473 " + nickname + " " + channel + " :Cannot join channel (+i)"
 #define ERR_CHANOPRIVSNEEDED(channel) SERVER_PREFIX + " 482 " + channel + " :You're not channel operator"
 #define ERR_NOSUCHNICK(nickname) SERVER_PREFIX + " 401 " + nickname + " :No such nick/channel"
 #define ERR_USERNOTINCHANNEL(nickname, channel)                                                                        \
@@ -28,7 +28,7 @@
 #define ERR_USERONCHANNEL(nickname, channel)                                                                           \
     SERVER_PREFIX + " 443 " + nickname + " " + channel + " :is already on channel"
 #define ERR_BADCHANNELKEY(user, channel) SERVER_PREFIX + " 475 " + user + " " + channel + " :Cannot join channel (+k)"
-#define ERR_CHANNELISFULL(channel) SERVER_PREFIX + " 471 " + channel + " :Cannot join channel (+l)"
+#define ERR_CHANNELISFULL(nickname, channel) SERVER_PREFIX + " 471 " + nickname + " " + channel + " :Cannot join channel (+l)"
 #define ERR_UNKNOWNMODE(mode) SERVER_PREFIX + " 472 " + mode + " :is unknown mode char to me"
 #define ERR_KEYSET(channel) SERVER_PREFIX + " 467 " + channel + " :Channel key already set"
 
@@ -100,7 +100,7 @@ void IrcServer::handle_join(Connection& connection, const Command& command) {
                     user_count++;
             }
             if (user_count >= channel->user_limit)
-                throw std::runtime_error(ERR_CHANNELISFULL(channel_name));
+                throw std::runtime_error(ERR_CHANNELISFULL(connection.data.nickname, channel_name));
         }
 
         // Check invite-only permission
@@ -108,7 +108,7 @@ void IrcServer::handle_join(Connection& connection, const Command& command) {
             bool invited = std::find(channel->invited_users.begin(), channel->invited_users.end(),
                                      connection.data.nickname) != channel->invited_users.end();
             if (!invited)
-                throw std::runtime_error(ERR_INVITEONLYCHAN(channel_name));
+                throw std::runtime_error(ERR_INVITEONLYCHAN(connection.data.nickname, channel_name));
         }
 
         connection.data.join_channel(channel, created);
@@ -178,10 +178,6 @@ void IrcServer::handle_mode(Connection& connection, const Command& command) {
             throw std::runtime_error(ERR_NOSUCHNICK(nick_to_op));
         if (!target_connection->data.is_in_channel(target))
             throw std::runtime_error(ERR_USERNOTINCHANNEL(nick_to_op, target));
-
-        bool created = false;
-        Rc<ChannelInfo> channel_info = get_or_create_channel(target, created);
-        (void)channel_info;
 
         target_connection->data.set_channel_operator(target, mode == "+o");
         broadcast_to_channel(target, CMD_MODE(connection.data.nickname, target, mode + " " + nick_to_op));
