@@ -10,7 +10,6 @@
 void IrcServer::handle_privmsg(Connection& connection, const Command& command) {
     if (command.arguments.size() < 2)
         throw std::runtime_error(ERR_NEEDMOREPARAMS("PRIVMSG"));
-
     std::vector<std::string> targets = split_string(command.arguments[0], ',');
     std::string msg = command.arguments[1];
 
